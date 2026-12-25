@@ -1,0 +1,8 @@
+# 温和增强微调配置：原始 2000 + 温和颜色增强 2000 + 外部真实数据（同标签）；val 保持原始 val
+path: E:/582104430/烟头智能检测系统
+train: dataset_aug_mild/train_aug_mild.txt
+val: dataset/images/val
+nc: 1
+names:
+  0: cig_butt
+# 异色验证集: dataset_aug_mild/images/val_color_mild

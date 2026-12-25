@@ -1,0 +1,9 @@
+﻿epoch_file,weight_path,epoch,ext_map50,ext_map50_95,orig_map50,orig_map50_95,color_map50,color_map50_95,joint_score
+best.pt,E:\582104430\烟头智能检测系统\models\best.pt,0,0.750796,0.48391,0.999902,0.929541,0.924292,0.697882,0.648811
+epoch0.pt,E:\582104430\烟头智能检测系统\runs\finetune\cig_butt_yolo26n_ft_aug_mild\weights\epoch0.pt,1,0.650505,0.354835,0.99921,0.681652,0.977228,0.573589,0.491228
+epoch2.pt,E:\582104430\烟头智能检测系统\runs\finetune\cig_butt_yolo26n_ft_aug_mild\weights\epoch2.pt,3,0.650945,0.359286,0.999175,0.773229,0.984943,0.714729,0.551632
+epoch4.pt,E:\582104430\烟头智能检测系统\runs\finetune\cig_butt_yolo26n_ft_aug_mild\weights\epoch4.pt,5,0.669571,0.389748,0.992728,0.770986,0.984874,0.703572,0.563514
+epoch6.pt,E:\582104430\烟头智能检测系统\runs\finetune\cig_butt_yolo26n_ft_aug_mild\weights\epoch6.pt,7,0.697548,0.395004,0.999259,0.781946,0.987109,0.739314,0.577817
+epoch8.pt,E:\582104430\烟头智能检测系统\runs\finetune\cig_butt_yolo26n_ft_aug_mild\weights\epoch8.pt,9,0.715398,0.426351,0.998963,0.834256,0.993733,0.773665,0.615156
+epoch10.pt,E:\582104430\烟头智能检测系统\runs\finetune\cig_butt_yolo26n_ft_aug_mild\weights\epoch10.pt,11,0.720889,0.431125,0.998769,0.835207,0.992045,0.784785,0.62056
+best_finetune_aug_mild_raw.pt,models\best_finetune_aug_mild_raw.pt,0,0.72983,0.434254,0.998857,0.842844,0.992103,0.787882,0.624808

@@ -1,0 +1,44 @@
+{
+  "base": "E:\\582104430\\烟头智能检测系统\\models\\best.pt",
+  "cand": "E:\\582104430\\烟头智能检测系统\\models\\best_finetune_aug_mild.pt",
+  "baseline_ref": {
+    "orig@512": 0.9254,
+    "color_mild@512": 0.7303,
+    "color_strong@512": 0.6166,
+    "ext_val@640": 0.4839,
+    "ext_test@640": 0.4597,
+    "real_test@512_det": 34
+  },
+  "soups": {
+    "a0.25": {
+      "orig@512": 0.90682,
+      "color_mild@512": 0.778779,
+      "color_strong@512": 0.731122,
+      "ext_val@640": 0.480691,
+      "ext_test@640": 0.452046,
+      "real_test@512_det": 33,
+      "joint": 0.661745,
+      "file": "E:\\582104430\\烟头智能检测系统\\models\\soups\\soup_a0.25.pt"
+    },
+    "a0.5": {
+      "orig@512": 0.869313,
+      "color_mild@512": 0.785811,
+      "color_strong@512": 0.777139,
+      "ext_val@640": 0.467714,
+      "ext_test@640": 0.437105,
+      "real_test@512_det": 31,
+      "joint": 0.647638,
+      "file": "E:\\582104430\\烟头智能检测系统\\models\\soups\\soup_a0.5.pt"
+    },
+    "a0.75": {
+      "orig@512": 0.847086,
+      "color_mild@512": 0.781123,
+      "color_strong@512": 0.780763,
+      "ext_val@640": 0.452282,
+      "ext_test@640": 0.422323,
+      "real_test@512_det": 30,
+      "joint": 0.633193,
+      "file": "E:\\582104430\\烟头智能检测系统\\models\\soups\\soup_a0.75.pt"
+    }
+  }
+}

@@ -1,0 +1,368 @@
+{
+  "evaluated_at": "2026-12-26 00:19:06",
+  "ultralytics": "8.4.238",
+  "candidate": "models\\best_finetune_aug_raw.pt",
+  "baseline": "models\\best.pt",
+  "models": {
+    "candidate": {
+      "orig_val@512": {
+        "precision": 0.983457,
+        "recall": 0.995,
+        "map50": 0.99894,
+        "map75": 0.9896,
+        "map50_95": 0.879348,
+        "seconds": 13.61
+      },
+      "orig_val@640": {
+        "precision": 0.985865,
+        "recall": 0.99,
+        "map50": 0.993482,
+        "map75": 0.988316,
+        "map50_95": 0.881961,
+        "seconds": 2.99
+      },
+      "color_val@512": {
+        "precision": 0.991507,
+        "recall": 1.0,
+        "map50": 0.999803,
+        "map75": 0.999803,
+        "map50_95": 0.900795,
+        "seconds": 2.19
+      },
+      "color_val@640": {
+        "precision": 0.997529,
+        "recall": 1.0,
+        "map50": 1.0,
+        "map75": 0.99005,
+        "map50_95": 0.911269,
+        "seconds": 2.06
+      },
+      "ext_val@640": {
+        "precision": 0.66576,
+        "recall": 0.361163,
+        "map50": 0.359109,
+        "map75": 0.226791,
+        "map50_95": 0.222165,
+        "seconds": 6.39
+      },
+      "ext_test@640": {
+        "precision": 0.659731,
+        "recall": 0.405405,
+        "map50": 0.378827,
+        "map75": 0.221309,
+        "map50_95": 0.222765,
+        "seconds": 3.02
+      },
+      "ext_val@512": {
+        "precision": 0.638431,
+        "recall": 0.415751,
+        "map50": 0.417769,
+        "map75": 0.215852,
+        "map50_95": 0.235446,
+        "seconds": 5.36
+      },
+      "real_test@512": {
+        "images": 10,
+        "conf": 0.25,
+        "imgsz": 512,
+        "det_total": 26,
+        "images_with_det": 10,
+        "mean_max_conf": 0.79,
+        "seconds": 0.26,
+        "per_image": [
+          {
+            "image": "0000.JPG",
+            "boxes": 1,
+            "max_conf": 0.8551
+          },
+          {
+            "image": "0001.JPG",
+            "boxes": 2,
+            "max_conf": 0.8834
+          },
+          {
+            "image": "0002.JPG",
+            "boxes": 1,
+            "max_conf": 0.6397
+          },
+          {
+            "image": "0003.JPG",
+            "boxes": 1,
+            "max_conf": 0.8314
+          },
+          {
+            "image": "0004.JPG",
+            "boxes": 7,
+            "max_conf": 0.842
+          },
+          {
+            "image": "0005.JPG",
+            "boxes": 3,
+            "max_conf": 0.9028
+          },
+          {
+            "image": "0006.JPG",
+            "boxes": 3,
+            "max_conf": 0.5834
+          },
+          {
+            "image": "0007.JPG",
+            "boxes": 2,
+            "max_conf": 0.7742
+          },
+          {
+            "image": "0008.JPG",
+            "boxes": 1,
+            "max_conf": 0.7495
+          },
+          {
+            "image": "0009.JPG",
+            "boxes": 5,
+            "max_conf": 0.8378
+          }
+        ]
+      },
+      "real_test@640": {
+        "images": 10,
+        "conf": 0.25,
+        "imgsz": 640,
+        "det_total": 30,
+        "images_with_det": 10,
+        "mean_max_conf": 0.7869,
+        "seconds": 0.16,
+        "per_image": [
+          {
+            "image": "0000.JPG",
+            "boxes": 2,
+            "max_conf": 0.8577
+          },
+          {
+            "image": "0001.JPG",
+            "boxes": 2,
+            "max_conf": 0.8751
+          },
+          {
+            "image": "0002.JPG",
+            "boxes": 1,
+            "max_conf": 0.7791
+          },
+          {
+            "image": "0003.JPG",
+            "boxes": 1,
+            "max_conf": 0.7371
+          },
+          {
+            "image": "0004.JPG",
+            "boxes": 6,
+            "max_conf": 0.8527
+          },
+          {
+            "image": "0005.JPG",
+            "boxes": 3,
+            "max_conf": 0.8894
+          },
+          {
+            "image": "0006.JPG",
+            "boxes": 7,
+            "max_conf": 0.5724
+          },
+          {
+            "image": "0007.JPG",
+            "boxes": 2,
+            "max_conf": 0.7979
+          },
+          {
+            "image": "0008.JPG",
+            "boxes": 1,
+            "max_conf": 0.6633
+          },
+          {
+            "image": "0009.JPG",
+            "boxes": 5,
+            "max_conf": 0.8439
+          }
+        ]
+      }
+    },
+    "baseline": {
+      "orig_val@512": {
+        "precision": 0.993366,
+        "recall": 1.0,
+        "map50": 0.999852,
+        "map75": 0.999852,
+        "map50_95": 0.925405,
+        "seconds": 3.08
+      },
+      "orig_val@640": {
+        "precision": 0.99925,
+        "recall": 0.995,
+        "map50": 0.999902,
+        "map75": 0.999902,
+        "map50_95": 0.929541,
+        "seconds": 3.2
+      },
+      "color_val@512": {
+        "precision": 0.852043,
+        "recall": 0.748637,
+        "map50": 0.809706,
+        "map75": 0.650657,
+        "map50_95": 0.616647,
+        "seconds": 1.83
+      },
+      "color_val@640": {
+        "precision": 0.937156,
+        "recall": 0.745623,
+        "map50": 0.847897,
+        "map75": 0.640434,
+        "map50_95": 0.626036,
+        "seconds": 2.07
+      },
+      "ext_val@640": {
+        "precision": 0.795182,
+        "recall": 0.653846,
+        "map50": 0.750796,
+        "map75": 0.491029,
+        "map50_95": 0.48391,
+        "seconds": 5.39
+      },
+      "ext_test@640": {
+        "precision": 0.785966,
+        "recall": 0.630631,
+        "map50": 0.704346,
+        "map75": 0.461418,
+        "map50_95": 0.459694,
+        "seconds": 2.53
+      },
+      "ext_val@512": {
+        "precision": 0.76557,
+        "recall": 0.666667,
+        "map50": 0.742139,
+        "map75": 0.494063,
+        "map50_95": 0.477683,
+        "seconds": 5.09
+      },
+      "real_test@512": {
+        "images": 10,
+        "conf": 0.25,
+        "imgsz": 512,
+        "det_total": 34,
+        "images_with_det": 10,
+        "mean_max_conf": 0.8403,
+        "seconds": 0.23,
+        "per_image": [
+          {
+            "image": "0000.JPG",
+            "boxes": 2,
+            "max_conf": 0.8763
+          },
+          {
+            "image": "0001.JPG",
+            "boxes": 2,
+            "max_conf": 0.892
+          },
+          {
+            "image": "0002.JPG",
+            "boxes": 1,
+            "max_conf": 0.8015
+          },
+          {
+            "image": "0003.JPG",
+            "boxes": 1,
+            "max_conf": 0.8239
+          },
+          {
+            "image": "0004.JPG",
+            "boxes": 7,
+            "max_conf": 0.8474
+          },
+          {
+            "image": "0005.JPG",
+            "boxes": 3,
+            "max_conf": 0.901
+          },
+          {
+            "image": "0006.JPG",
+            "boxes": 7,
+            "max_conf": 0.7803
+          },
+          {
+            "image": "0007.JPG",
+            "boxes": 2,
+            "max_conf": 0.8581
+          },
+          {
+            "image": "0008.JPG",
+            "boxes": 1,
+            "max_conf": 0.8222
+          },
+          {
+            "image": "0009.JPG",
+            "boxes": 8,
+            "max_conf": 0.8003
+          }
+        ]
+      },
+      "real_test@640": {
+        "images": 10,
+        "conf": 0.25,
+        "imgsz": 640,
+        "det_total": 36,
+        "images_with_det": 10,
+        "mean_max_conf": 0.8674,
+        "seconds": 0.15,
+        "per_image": [
+          {
+            "image": "0000.JPG",
+            "boxes": 2,
+            "max_conf": 0.9068
+          },
+          {
+            "image": "0001.JPG",
+            "boxes": 2,
+            "max_conf": 0.9091
+          },
+          {
+            "image": "0002.JPG",
+            "boxes": 1,
+            "max_conf": 0.8237
+          },
+          {
+            "image": "0003.JPG",
+            "boxes": 1,
+            "max_conf": 0.9055
+          },
+          {
+            "image": "0004.JPG",
+            "boxes": 6,
+            "max_conf": 0.8564
+          },
+          {
+            "image": "0005.JPG",
+            "boxes": 3,
+            "max_conf": 0.8966
+          },
+          {
+            "image": "0006.JPG",
+            "boxes": 8,
+            "max_conf": 0.8667
+          },
+          {
+            "image": "0007.JPG",
+            "boxes": 2,
+            "max_conf": 0.853
+          },
+          {
+            "image": "0008.JPG",
+            "boxes": 1,
+            "max_conf": 0.8036
+          },
+          {
+            "image": "0009.JPG",
+            "boxes": 10,
+            "max_conf": 0.8528
+          }
+        ]
+      }
+    }
+  }
+}

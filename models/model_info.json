@@ -14,68 +14,57 @@
   "val_split": "dataset/images/val（200 张，未参与训练）",
   "val_imgsz": 512,
   "val_metrics": {
-    "precision": 0.993366,
+    "precision": 0.994052,
     "recall": 1.0,
-    "map50": 0.999852,
-    "map75": 0.999852,
-    "map50_95": 0.925405,
+    "map50": 0.99931,
+    "map75": 0.99931,
+    "map50_95": 0.90682,
     "per_class": {
       "cig_butt": {
-        "precision": 0.993366,
+        "precision": 0.994052,
         "recall": 1.0,
-        "f1": 0.996672,
-        "ap50": 0.999852,
-        "ap50_95": 0.925405
+        "f1": 0.997017,
+        "ap50": 0.99931,
+        "ap50_95": 0.90682
       }
     },
     "speed_ms": {
-      "preprocess": 0.247,
-      "inference": 4.06,
-      "loss": 0.002,
-      "postprocess": 0.605
+      "preprocess": 0.916,
+      "inference": 2.915,
+      "loss": 0.001,
+      "postprocess": 0.782
     },
-    "fitness": 0.925405
+    "fitness": 0.90682
   },
   "train_config": {
-    "weights": "models/best.pt（微调起点：原始数据训练权重）",
-    "finetune": true,
-    "epochs": 18,
+    "weights": "yolo26n.pt",
+    "resumed_from": "best.pt",
+    "epochs": 12,
     "imgsz": 640,
     "batch": 8,
     "workers": 0,
     "seed": 42,
-    "patience": 6,
+    "patience": 8,
     "optimizer": "AdamW（auto 自动选择）",
-    "lr0": 0.001,
-    "lrf": 0.01,
-    "warmup_epochs": 1.0,
     "cos_lr": true,
-    "close_mosaic": 5,
-    "data": "finetune.yaml",
-    "completed_epochs": 18,
-    "best_epoch": 18,
-    "best_map50_95_by_epoch": 0.93036
+    "close_mosaic": 3,
+    "data": "aug_mild.yaml",
+    "completed_epochs": 12,
+    "best_epoch": 12,
+    "best_map50_95_by_epoch": 0.84266
   },
   "dataset": {
-    "train_images": 3978,
+    "train_images": 2000,
     "val_images": 200,
     "test_images": 10,
     "classes": {
       "0": "cig_butt"
     },
-    "train_annotations": 4936,
+    "train_annotations": 2000,
     "val_annotations": 200,
-    "annotation_source": "COCO -> YOLO（原始）+ 外部公开真实数据去重后 YOLO（微调）",
-    "base_train_images": 2000,
-    "external_train_images": 1978,
-    "external_train_annotations": 2936,
-    "external_sources": {
-      "TACO": 227,
-      "eyadamin(Roboflow)": 1440,
-      "lorinc": 311
-    }
+    "annotation_source": "COCO -> YOLO"
   },
-  "evaluated_at": "2026-12-25 11:42:49",
-  "eval_seconds": 27.55,
-  "eval_output_dir": "runs/val/cig_butt_yolo26n_ft"
+  "evaluated_at": "2026-12-26 01:16:23",
+  "eval_seconds": 35.57,
+  "eval_output_dir": "runs/val/cig_butt_yolo26n_soup_a025"
 }

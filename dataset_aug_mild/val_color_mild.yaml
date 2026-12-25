@@ -1,0 +1,7 @@
+# 温和异色验证集：原始 val 200 张做中小幅度色相偏移 + 框内改色（标签同 dataset/labels/val）
+path: E:/582104430/烟头智能检测系统
+train: dataset/images/train
+val: dataset_aug_mild/images/val_color_mild
+nc: 1
+names:
+  0: cig_butt

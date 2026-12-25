@@ -1,0 +1,117 @@
+{
+  "selected_at": "2026-12-26 01:07:08",
+  "run_dir": "E:\\582104430\\烟头智能检测系统\\runs\\finetune\\cig_butt_yolo26n_ft_aug_mild\\weights",
+  "imgsz": 640,
+  "formula": "joint = 0.5*ext_val_mAP50_95 + 0.25*orig_val_mAP50_95 + 0.25*color_mild_mAP50_95",
+  "baseline": {
+    "epoch_file": "best.pt",
+    "weight_path": "E:\\582104430\\烟头智能检测系统\\models\\best.pt",
+    "epoch": 0,
+    "ext_map50": 0.750796,
+    "ext_map50_95": 0.48391,
+    "orig_map50": 0.999902,
+    "orig_map50_95": 0.929541,
+    "color_map50": 0.924292,
+    "color_map50_95": 0.697882,
+    "joint_score": 0.648811
+  },
+  "best": {
+    "epoch_file": "best_finetune_aug_mild_raw.pt",
+    "weight_path": "models\\best_finetune_aug_mild_raw.pt",
+    "epoch": 0,
+    "ext_map50": 0.72983,
+    "ext_map50_95": 0.434254,
+    "orig_map50": 0.998857,
+    "orig_map50_95": 0.842844,
+    "color_map50": 0.992103,
+    "color_map50_95": 0.787882,
+    "joint_score": 0.624808
+  },
+  "epochs": [
+    {
+      "epoch_file": "epoch0.pt",
+      "weight_path": "E:\\582104430\\烟头智能检测系统\\runs\\finetune\\cig_butt_yolo26n_ft_aug_mild\\weights\\epoch0.pt",
+      "epoch": 1,
+      "ext_map50": 0.650505,
+      "ext_map50_95": 0.354835,
+      "orig_map50": 0.99921,
+      "orig_map50_95": 0.681652,
+      "color_map50": 0.977228,
+      "color_map50_95": 0.573589,
+      "joint_score": 0.491228
+    },
+    {
+      "epoch_file": "epoch2.pt",
+      "weight_path": "E:\\582104430\\烟头智能检测系统\\runs\\finetune\\cig_butt_yolo26n_ft_aug_mild\\weights\\epoch2.pt",
+      "epoch": 3,
+      "ext_map50": 0.650945,
+      "ext_map50_95": 0.359286,
+      "orig_map50": 0.999175,
+      "orig_map50_95": 0.773229,
+      "color_map50": 0.984943,
+      "color_map50_95": 0.714729,
+      "joint_score": 0.551632
+    },
+    {
+      "epoch_file": "epoch4.pt",
+      "weight_path": "E:\\582104430\\烟头智能检测系统\\runs\\finetune\\cig_butt_yolo26n_ft_aug_mild\\weights\\epoch4.pt",
+      "epoch": 5,
+      "ext_map50": 0.669571,
+      "ext_map50_95": 0.389748,
+      "orig_map50": 0.992728,
+      "orig_map50_95": 0.770986,
+      "color_map50": 0.984874,
+      "color_map50_95": 0.703572,
+      "joint_score": 0.563514
+    },
+    {
+      "epoch_file": "epoch6.pt",
+      "weight_path": "E:\\582104430\\烟头智能检测系统\\runs\\finetune\\cig_butt_yolo26n_ft_aug_mild\\weights\\epoch6.pt",
+      "epoch": 7,
+      "ext_map50": 0.697548,
+      "ext_map50_95": 0.395004,
+      "orig_map50": 0.999259,
+      "orig_map50_95": 0.781946,
+      "color_map50": 0.987109,
+      "color_map50_95": 0.739314,
+      "joint_score": 0.577817
+    },
+    {
+      "epoch_file": "epoch8.pt",
+      "weight_path": "E:\\582104430\\烟头智能检测系统\\runs\\finetune\\cig_butt_yolo26n_ft_aug_mild\\weights\\epoch8.pt",
+      "epoch": 9,
+      "ext_map50": 0.715398,
+      "ext_map50_95": 0.426351,
+      "orig_map50": 0.998963,
+      "orig_map50_95": 0.834256,
+      "color_map50": 0.993733,
+      "color_map50_95": 0.773665,
+      "joint_score": 0.615156
+    },
+    {
+      "epoch_file": "epoch10.pt",
+      "weight_path": "E:\\582104430\\烟头智能检测系统\\runs\\finetune\\cig_butt_yolo26n_ft_aug_mild\\weights\\epoch10.pt",
+      "epoch": 11,
+      "ext_map50": 0.720889,
+      "ext_map50_95": 0.431125,
+      "orig_map50": 0.998769,
+      "orig_map50_95": 0.835207,
+      "color_map50": 0.992045,
+      "color_map50_95": 0.784785,
+      "joint_score": 0.62056
+    },
+    {
+      "epoch_file": "best_finetune_aug_mild_raw.pt",
+      "weight_path": "models\\best_finetune_aug_mild_raw.pt",
+      "epoch": 0,
+      "ext_map50": 0.72983,
+      "ext_map50_95": 0.434254,
+      "orig_map50": 0.998857,
+      "orig_map50_95": 0.842844,
+      "color_map50": 0.992103,
+      "color_map50_95": 0.787882,
+      "joint_score": 0.624808
+    }
+  ],
+  "recommend_replace": false
+}

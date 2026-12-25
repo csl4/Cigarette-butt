@@ -12,11 +12,12 @@
 | 维度 | 结果 |
 |---|---|
 | 数据标注 | 原始数据集自带 COCO 标注，转为 YOLO：`train` 2000 张 / 2000 框、`val` 200 张 / 200 框、`real_test` 10 张无标注；单类别 `cig_butt`（烟头）。另接入 3 个公开真实数据集（TACO、Kaggle eyadamin、Kaggle lorinc，dHash 去重后 2632 张）用于微调，原始数据未改动 |
-| 模型 | **YOLO26n**，复用 `E:\582104430\计算机视觉\04-代码\02_目标检测\04_yolo26-master` 原代码与 `yolo26n.pt` 预训练权重；原始 512×512 训练 35 轮得到基线，再用外部真实数据以 640 输入微调 18 轮 |
-| 验证集指标（原始 val 200 张，当前部署权重） | Precision **99.34%** · Recall **100.00%** · mAP@50 **99.99%** · mAP@75 **99.99%** · mAP@50-95 **92.54%**（基线权重为 99.89% / 100.00% / 100.00% / 100.00% / 94.14%） |
-| 外部真实数据指标（微调 vs 基线） | 外部 val 460 张：mAP@50 **0.324 → 0.751**、mAP@50-95 **0.191 → 0.484**、Recall **0.337 → 0.654**；外部 test 194 张：mAP@50 **0.305 → 0.704**、mAP@50-95 **0.165 → 0.460**、Recall **0.315 → 0.631** |
-| 模型权重 | `models/best.pt`（5.23 MB，当前部署 = 微调权重）；另存 `models/best_finetune.pt` 与基线 `models/best_baseline.pt` |
-| 真实场景测试 | `real_test` 10 张中 10 张检出烟头，共检出 **34 个**（基线 28 个；密集图 0004 7 个、0006 7 个、0009 8 个），无标注仅定性 |
+| 模型 | **YOLO26n**，复用 `E:\582104430\计算机视觉\04-代码\02_目标检测\04_yolo26-master` 原代码与 `yolo26n.pt` 预训练权重；原始 512×512 训练 35 轮得到基线 → 外部真实数据 640 微调 18 轮（v1）→ 异色烟头温和增强 12 轮 + **权重融合**（75% v1 + 25% 温和增强），兼顾异色烟头与真实街景 |
+| 验证集指标（原始 val 200 张，当前部署权重） | Precision **99.41%** · Recall **100.00%** · mAP@50 **99.93%** · mAP@75 **99.93%** · mAP@50-95 **90.68%**（v1 为 99.34% / 100.00% / 99.99% / 99.99% / 92.54%，基线为 99.89% / 100.00% / 100.00% / 100.00% / 94.14%） |
+| 异色烟头指标（强色偏 val_color 200 张，当前部署权重 vs v1） | @512：mAP@50 **0.8097 → 0.9268**、mAP@50-95 **0.6166 → 0.7311**、Recall **0.7486 → 0.8800**；@640：mAP@50 **0.8479 → 0.9475**、mAP@50-95 **0.6260 → 0.7355** |
+| 外部真实数据指标（当前部署权重 / v1 / 基线，@640） | 外部 val 460 张：mAP@50 **0.7457** / 0.7508 / 0.3242、mAP@50-95 **0.4807** / 0.4839 / 0.1907；外部 test 194 张：mAP@50 **0.7009** / 0.7043 / 0.3047、mAP@50-95 **0.4520** / 0.4597 / 0.1645（融合后相对 v1 基本持平） |
+| 模型权重 | `models/best.pt`（5.23 MB，当前部署 = 75% v1 + 25% 温和异色增强的融合权重 `models/soups/soup_a0.25.pt`）；存档：`models/best_v1.pt`（异色增强前的部署权重）、`models/best_finetune_aug_mild.pt`、`models/best_baseline.pt` |
+| 真实场景测试 | `real_test` 10 张中 10 张检出烟头：当前部署权重 @512 共 **33 个**、@640 共 **37 个**（v1 为 34 / 36，基线 28 个），无标注仅定性 |
 | 摄像头实时监控 | 两条路线：①「我的摄像头」——**每台电脑 / 手机用各自的摄像头**（浏览器 `getUserMedia` 采集 → 同机 API 逐帧检测 → 连续多帧报警并上报服务器抓拍与通知）；②服务端视频源——本机摄像头 / RTSP / 本地视频；推理尺寸 `imgsz` 可选（默认 640）；本地视频按原帧率节流回放；连续 3 帧报警 + 冷却去抖抓拍；MJPEG 实时流；演示视频 `assets/camera_demo.mp4`（6 场景 960×540@12fps 推近） |
 | 报警通知（邮件/短信） | 报警后自动推送：邮件走 SMTP（HTML 正文 + 抓拍附件）、短信支持阿里云 / Twilio / 通用 Webhook（可接任意网关/企业微信/钉钉）；异步队列不阻塞监控；通知冷却、最少检出数可配；WebUI 面板展示渠道状态并可一键发测试通知；`dry_run` 演练模式写预览文件 |
 | Flask JSON API | 默认监听 `0.0.0.0:5000`（本机 `http://127.0.0.1:5000`，局域网 `http://<本机IP>:5000`）：健康检查、模型信息、multipart / base64 / 批量检测、带框图片 Base64 与落盘 URL、摄像头接口、通知状态与测试接口 |
@@ -55,8 +56,11 @@
 ├── prepare_finetune_data.py       # 外部真实数据集清洗：dHash 同源去重、COCO/多边形→AABB、大图切块，生成 dataset_external/
 ├── finetune.py                    # 在 models/best.pt 上做外部数据微调，导出 models/best_finetune.pt
 ├── evaluate_finetune.py           # 微调前后对比评估（原始 val@512/640 + 外部 val/test），写 models/finetune_eval.json
+├── prepare_aug_dataset.py         # 异色烟头离线颜色/画质增强（--mild 温和配方、--include-external 混入外部真实数据）
+├── evaluate_aug.py                # 增强权重 vs 部署权重并排评估（原始/异色/外部 val/test/real_test）
+├── select_aug_weight.py           # 温和增强逐轮权重联合挑选（外部真实 val + 原始 val + 温和异色 val）
+├── make_weight_soup.py            # v1 与温和增强权重线性插值融合（model soup）并搜最佳比例
 ├── make_demo_video.py             # 用 real_test 真实照片生成平滑推近的摄像头演示视频
-├── start_all.bat / start_api.bat / start_webui.bat
 ├── requirements.txt
 ├── dataset/                       # 转换后的数据（264MB 左右）
 │   ├── cig_butt.yaml
@@ -66,15 +70,21 @@
 ├── dataset_external/              # 外部真实数据（382MB，仅微调用，不影响原始 val）
 │   ├── external.yaml / SOURCES.md / manifest.csv / summary.json
 │   └── images|labels/{train,val,test}   # 1978 / 460 / 194（TACO、Kaggle eyadamin、Kaggle lorinc）
+├── dataset_aug_mild/              # 温和异色增强配置（aug_mild.yaml / val_color_mild.yaml / train_aug_mild.txt）
 ├── models/
-│   ├── best.pt                    # 最终部署权重（= 微调权重）
-│   ├── best_finetune.pt           # 外部数据微调权重（与 best.pt 相同）
-│   ├── best_baseline.pt           # 原始训练基线权重（存档，可随时回退）
-│   ├── finetune_eval.json         # 微调前后对比指标
+│   ├── best.pt                    # 最终部署权重（= 75% v1 + 25% 温和异色增强融合权重）
+│   ├── best_v1.pt                 # 异色增强前的部署权重（外部真实数据微调版，存档可回退）
+│   ├── best_finetune_aug_mild.pt  # 12 轮温和异色增强最佳权重
+│   ├── best_baseline.pt           # 原始训练基线权重（存档）
+│   ├── soups/soup_a0.25.pt        # 融合权重（与 best.pt 相同）
+│   ├── finetune_eval.json         # v1 微调前后对比指标
+│   ├── aug_eval.json / aug_eval_mild.json / soup_a025_eval.json   # 异色增强与融合评估指标
 │   └── model_info.json            # 当前部署权重的验证指标 + 训练配置快照
 ├── runs/
 │   ├── train/cig_butt_yolo26n/    # results.csv、args.yaml、曲线、权重
-│   ├── finetune/cig_butt_yolo26n_ft/  # 微调训练产物
+│   ├── finetune/cig_butt_yolo26n_ft/     # v1 外部真实数据微调产物
+│   ├── finetune/cig_butt_yolo26n_ft_aug/ # 50 轮强异色增强实验产物
+│   ├── finetune/cig_butt_yolo26n_ft_aug_mild/ # 12 轮温和异色增强产物
 │   └── val/cig_butt_yolo26n/      # PR/F1/混淆矩阵/验证预测批次图
 ├── assets/samples/                # WebUI 示例图（6 张别名 + 原始 10 张）
 ├── assets/camera_demo.mp4         # 无摄像头时「载入演示视频」的一键演示视频（6 场景 960x540@12fps）
@@ -123,7 +133,7 @@ python app.py
 
 启动后默认监听 `0.0.0.0`，本机与同一局域网的其他电脑 / 手机都可以直接访问（启动日志会打印自动探测到的本机局域网地址）：
 
-- Gradio WebUI：本机 <http://127.0.0.1:7860>，局域网 `http://<本机IP>:7860`（例如 `http://192.168.15.140:7860`）
+- Gradio WebUI：本机 <http://127.0.0.1:7860>，局域网 `http://<本机IP>:7860`（例如 `http://192.168.0.241:7860`）
 - Flask JSON API：本机 <http://127.0.0.1:5000>，局域网 `http://<本机IP>:5000`，健康检查 `/health`
 
 首次启动若弹出 Windows 防火墙提示，勾选“专用网络”并点“允许访问”即可。
@@ -141,7 +151,7 @@ python app.py --mode all --no-browser --api-port 5001 --webui-port 7861
 `python app.py` 默认就监听 `0.0.0.0:5000` 与 `0.0.0.0:7860`，**不需要任何额外脚本或参数**：
 
 1. 在项目目录执行 `python app.py` 启动。
-2. 启动日志会打印自动探测到的本机局域网地址，例如 `http://192.168.15.140:7860`，同 Wi‑Fi / 同路由器的其他电脑或手机用浏览器直接打开即可；WebUI 的 API 接口说明页和摄像头“流畅实时流”地址也会自动显示成局域网 IP（如 `http://192.168.15.140:5000/...`）。
+2. 启动日志会打印自动探测到的本机局域网地址，例如 `http://192.168.0.241:7860`，同 Wi‑Fi / 同路由器的其他电脑或手机用浏览器直接打开即可；WebUI 的 API 接口说明页和摄像头“流畅实时流”地址也会自动显示成局域网 IP（如 `http://192.168.0.241:5000/...`）。
 3. **防火墙**：Windows 首次弹出“Windows Defender 防火墙已阻止此应用的部分功能”时，勾选“专用网络”并点“允许访问”。若已点过取消或没有弹窗，以管理员身份打开 CMD 执行一次即可（之后不再需要任何脚本）：
    ```
    netsh advfirewall firewall add rule name="CigaretteButt 5000/7860 - LAN" dir=in action=allow protocol=TCP localport=5000,7860 remoteip=localsubnet profile=any enable=yes
@@ -184,11 +194,22 @@ python prepare_finetune_data.py          # dHash 去重 + 转 YOLO，生成 data
 python finetune.py --epochs 18 --batch 8 --imgsz 640 --workers 0   # 从基线 best.pt 微调，产出 models/best_finetune.pt
 python evaluate_finetune.py              # 原始 val 与外部 val/test 对比评估，写 models/finetune_eval.json
 
-# 启用微调权重（本项目当前状态）：备份基线 -> 覆盖 best.pt -> 按微调训练目录刷新 model_info 与图表
+# 启用 v1 微调权重（异色增强前的部署版本）：备份基线 -> 覆盖 best.pt -> 刷新 model_info 与图表
 copy models\best.pt models\best_baseline.pt
 copy models\best_finetune.pt models\best.pt
 python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0
 python predict_demo.py
+
+# 7.1) 可选：异色烟头温和增强微调 + 权重融合（本项目当前部署权重来源，见 6.6 节）
+python prepare_aug_dataset.py --mild --include-external --out dataset_aug_mild
+python finetune.py --data dataset_aug_mild/aug_mild.yaml --weights models/best.pt --name cig_butt_yolo26n_ft_aug_mild --epochs 12 --imgsz 640 --batch 8 --workers 0 --lr0 0.0006 --close-mosaic 3 --degrees 12 --translate 0.1 --scale 0.5 --shear 2 --perspective 0.0003 --flipud 0.05 --mosaic 0.8 --mixup 0.05 --erasing 0.2 --hsv-h 0.01 --hsv-s 0.5 --hsv-v 0.35 --save-period 2 --export models/best_finetune_aug_mild_raw.pt
+python select_aug_weight.py --extra models/best_finetune_aug_mild_raw.pt
+python make_weight_soup.py --alphas 0.15,0.2,0.25,0.3,0.5,0.75
+python evaluate_aug.py --weights models/soups/soup_a0.25.pt --color-yaml dataset_aug/val_color.yaml --color-name color_val --out models/soup_a025_eval.json
+# 启用当前融合权重：备份 v1 -> 覆盖 best.pt -> 刷新 model_info 与图表
+copy models\best.pt models\best_v1.pt
+copy models\soups\soup_a0.25.pt models\best.pt
+python evaluate.py --weights models/best.pt --imgsz 512 --name cig_butt_yolo26n_soup_a025 --train-dir runs/finetune/cig_butt_yolo26n_ft_aug_mild --workers 0
 
 # 8) 可选：重制摄像头演示视频
 python make_demo_video.py                # 由 real_test 真实照片生成 960x540@12fps 推近视频 assets/camera_demo.mp4
@@ -200,7 +221,7 @@ python make_demo_video.py                # 由 real_test 真实照片生成 960x
 
 服务器只跑模型，每台设备用访问者本机的摄像头：浏览器打开 `http://<服务器地址>:7860` →「摄像头监控」Tab 顶部「我的摄像头」→ 点「开启我的摄像头」→ 浏览器请求摄像头权限，前端每约 200ms 截一帧 `POST` 到同机 API `/api/detect` → 回传带框画面、当前检出数、置信度与连续检出帧；连续 `连续报警帧数`（默认 3 帧）检出即页面报警，并把带框抓拍 `POST /api/camera/client-alarm` 到服务器：保存到 `outputs/camera_events/`、写入事件表与抓拍画廊、按 `cooldown` 去抖后推送邮件 / 短信通知。每台设备互不影响（服务端按客户端 IP 各自冷却）。
 
-- 浏览器只允许 **`localhost` 或 HTTPS** 页面直接开摄像头。若用 `http://<本机IP>:7860` 访问并提示无法调用摄像头：在**那台设备**的 Chrome 地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`（Edge 为 `edge://flags/`），把页面地址（如 `http://192.168.15.140:7860`，面板底部会显示当前地址）填入并选 Enabled 后重启浏览器；手机等不便改设置的设备直接用「手机拍照检测」（调用系统相机拍照，同样走检测 + 报警上报）。
+- 浏览器只允许 **`localhost` 或 HTTPS** 页面直接开摄像头。若用 `http://<本机IP>:7860` 访问并提示无法调用摄像头：在**那台设备**的 Chrome 地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`（Edge 为 `edge://flags/`），把页面地址（如 `http://192.168.0.241:7860`，面板底部会显示当前地址）填入并选 Enabled 后重启浏览器；手机等不便改设置的设备直接用「手机拍照检测」（调用系统相机拍照，同样走检测 + 报警上报）。
 - 面板可调：置信度 conf、推理尺寸 imgsz（512/640/800）、连续报警帧数、报警冷却（秒）、检测间隔（毫秒）。
 
 **路线 B：服务端接视频源（本机摄像头 / RTSP / 本地视频）**
@@ -380,24 +401,47 @@ E:\582104430\计算机视觉\04-代码\02_目标检测\02_Demo-X-AnyLabeling\X-A
 - 原始 val 上几乎无损：mAP@50 1.0000 → 0.9999、Recall 1.0000 → 0.9950，mAP@50-95 94.14% → 92.54%（@512），属于用 1–2 个点的同分布精度换取真实场景 40+ 个点的泛化提升，符合预期；
 - 定性：`real_test` 10 张检出数 28 → **34 个**（0004：5→7、0006：5→7、0009：5→8），密集堆叠场景的漏检明显减少（新总览图见 `docs/images/real_test_predictions.jpg`）。
 
-### 6.5 当前部署权重（= 微调权重）验证结果
+### 6.5 v1 外部真实数据微调权重（当前部署权重的 75% 来源）验证结果
 
-评估命令：`python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0`；数值文件：`models/model_info.json`（`/api/model` 与 WebUI 模型页、Hero 均读取此文件）。
+评估命令：`python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0`；存档权重：`models/best_v1.pt`。
 
 | Precision | Recall | mAP@50 | mAP@75 | mAP@50-95 | 单图推理均值（val@512） |
 |---:|---:|---:|---:|---:|---:|
 | 99.34% | 100.00% | 99.99% | 99.99% | 92.54% | 4.06 ms |
 
-| 训练曲线（微调 18 轮） | PR 曲线（原始 val） |
-|---|---|
-| ![results](docs/images/results.png) | ![PR](docs/images/BoxPR_curve.png) |
+### 6.6 异色烟头数据增强微调与权重融合（当前部署权重）
 
-| 混淆矩阵（原始 val） | 真实场景定性预测（real_test，34 个） |
-|---|---|
-| ![confusion matrix](docs/images/confusion_matrix.png) | ![real_test predictions](docs/images/real_test_predictions.jpg) |
+**为什么做**：现场烟头颜色差异大（受潮发黑、染色、滤嘴与纸身异色、灯光偏色），v1 对颜色与常规香烟差异较大的烟头召回偏低。针对这一痛点做了两轮数据增强实验：
 
-- WebUI 模型页显示的“基础权重 / 训练轮次 / 训练数据”会相应变为 `models/best.pt（微调起点）`、18 轮、train 3978 张（原始 2000 + 外部 1978）；
-- 回退基线：`copy models\best_baseline.pt models\best.pt` 后按 6.3 的同款命令重跑 `evaluate.py`（默认 `--name cig_butt_yolo26n --train-dir runs/train/cig_butt_yolo26n`）与 `predict_demo.py` 即可恢复。
+1. **强增强 50 轮**（`prepare_aug_dataset.py` 默认配方：全局色相 ±0.2、饱和 0.35~1.9、框内强改色 ±45~150°、锐化/模糊/灰度/反相/噪声/JPEG；训练叠加在线 HSV `h0.03/s0.8/v0.5`、`degrees 20`、`mosaic 1.0`、`mixup 0.2`）：异色验证集 `val_color@512` mAP50-95 **0.6166 → 0.9008**，但外部真实 val@640 **0.4839 → 0.2222**、test@640 **0.4597 → 0.2228**，严重损害真实场景泛化，**弃用**（权重 `models/best_finetune_aug_raw.pt` 仅留实验）。
+2. **温和增强 12 轮**（`prepare_aug_dataset.py --mild --include-external`：离线色相 ±0.06、饱和 0.78~1.32、框内改色 ±22~65° 概率 45%，去掉灰度/反相；训练集 = 原始 2000 + 温和增强 2000 + 外部真实 1978 = 5978 张；在线 HSV 降至 `h0.01/s0.5/v0.35`，lr0=0.0006，每 2 轮存权重，用 `select_aug_weight.py` 按「0.5×外部真实 val + 0.25×原始 val + 0.25×温和异色 val」联合挑选）：异色提升明显但外部 val 仍降约 0.05 点。
+3. **权重融合（model soup）**：用 `make_weight_soup.py` 在 v1（`best_v1.pt`）与温和增强权重间线性插值，搜索比例 α∈{0.15, 0.2, 0.25, 0.3, 0.5, 0.75}。**α=0.25（75% v1 + 25% 温和增强）** 兼顾异色与真实场景，设为当前部署权重 `models/best.pt`（与 `models/soups/soup_a0.25.pt` 相同）。
+
+`evaluate_aug.py` 完整并排结果（完整数值见 `models/soup_a025_eval.json` / `models/aug_eval_mild.json` / `models/aug_eval.json`）：
+
+| 评估集合 | v1 `best_v1.pt` | 纯温和增强 | 当前融合 `best.pt` |
+|---|---:|---:|---:|
+| 强异色 val_color @512（mAP50 / mAP50-95） | 0.8097 / 0.6166 | 0.9804 / 0.7878 | **0.9268 / 0.7311** |
+| 强异色 val_color @640（mAP50 / mAP50-95） | 0.8479 / 0.6260 | 0.9849 / 0.7937 | **0.9475 / 0.7355** |
+| 温和异色 val_color_mild @512（mAP50-95） | 0.7303 | 0.7853 | **0.7788** |
+| 原始 val @512（mAP50 / mAP50-95） | 0.9999 / 0.9254 | 0.9986 / 0.8341 | 0.9993 / 0.9068 |
+| 原始 val @640（mAP50 / mAP50-95） | 0.9999 / 0.9295 | 0.9989 / 0.8428 | 0.9999 / 0.9086 |
+| 外部真实 val @640（mAP50 / mAP50-95） | 0.7508 / 0.4839 | 0.7298 / 0.4343 | 0.7457 / 0.4807 |
+| 外部真实 test @640（mAP50 / mAP50-95） | 0.7043 / 0.4597 | 0.7151 / 0.4099 | 0.7009 / 0.4520 |
+| `real_test` 10 张检出（@512 / @640） | 34 / 36 | 27 / 32 | **33 / 37** |
+
+**当前部署权重验证**（`python evaluate.py --weights models/best.pt --imgsz 512 --name cig_butt_yolo26n_soup_a025 --train-dir runs/finetune/cig_butt_yolo26n_ft_aug_mild --workers 0`，`models/model_info.json` 供 `/api/model` 与 WebUI 读取）：
+
+| Precision | Recall | mAP@50 | mAP@75 | mAP@50-95 | 单图推理均值（val@512） |
+|---:|---:|---:|---:|---:|---:|
+| 99.41% | 100.00% | 99.93% | 99.93% | 90.68% | 4.59 ms |
+
+| PR 曲线（原始 val） | 混淆矩阵（原始 val） |
+|---|---|
+| ![PR](docs/images/BoxPR_curve.png) | ![confusion matrix](docs/images/confusion_matrix.png) |
+
+- 结论：异色烟头 mAP50 提升约 **+0.12**、mAP50-95 提升约 **+0.11**，召回由 0.749 升至 0.880；原始 val mAP50 与外部真实 val/test 相对 v1 基本持平，达到增强异色鲁棒性且不牺牲真实场景泛化的目标；
+- 回退：`copy models\best_v1.pt models\best.pt` 回到异色增强前的 v1，`copy models\best_baseline.pt models\best.pt` 回到最初基线；切换后重启服务生效（`detector.py` 启动时按 `models/best.pt` 加载），并按对应命令重跑 `evaluate.py` 刷新 `models/model_info.json`。
 
 ---
 
@@ -738,11 +782,11 @@ WebUI 滑块或 API 的 `conf`/`iou`；默认 0.25/0.45。追求少误报调高 
 **Q7：实时画面在 WebUI 里只有约 4fps，正常吗？**  
 正常。WebUI 为兼容 `webui` 单独启动模式，采用 0.25 秒轮询预览；后台处理速度取决于视频源：本机摄像头/RTSP 来一帧处理一帧（`imgsz=640` 时每帧约 20–40 ms + 画框编码，约 15–20 FPS），本地视频文件则按自身帧率回放（演示视频 12fps 即约 12 FPS），报警判定和抓拍不受影响。需要 15fps 流畅画面或对接第三方大屏时，使用 `all`/`api` 模式并访问 `http://127.0.0.1:5000/api/camera/stream`（MJPEG 流），可直接放进 `<img>` 或 VLC/浏览器。
 
-**Q8：微调权重和基线权重怎么切换？现在用的是哪个？**  
-当前 `models/best.pt` 已经是微调权重（与 `models/best_finetune.pt` 相同），基线权重备份在 `models/best_baseline.pt`。两套权重结构相同、单类别 `cig_butt`，可直接互换：
-- 回到基线：`copy models\best_baseline.pt models\best.pt`，再运行 `python evaluate.py`（默认 `--name cig_butt_yolo26n --train-dir runs/train/cig_butt_yolo26n`）和 `python predict_demo.py` 刷新指标与图表；
-- 换回微调：`copy models\best_finetune.pt models\best.pt`，再运行 `python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0` 和 `python predict_demo.py`。
-切换后重启服务生效（`detector.py` 启动时按 `models/best.pt` 加载）。
+**Q8：几套模型权重怎么切换？现在用的是哪个？**  
+当前 `models/best.pt` 是 **v1 + 温和异色增强的融合权重**（与 `models/soups/soup_a0.25.pt` 相同）；各存档权重结构一致、单类别 `cig_butt`，可直接互换并重启服务生效（`detector.py` 启动时按 `models/best.pt` 加载）：
+- 回到 v1（异色增强前）：`copy models\best_v1.pt models\best.pt`，重跑 `python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0`；
+- 回到最初基线：`copy models\best_baseline.pt models\best.pt`，重跑 `python evaluate.py`（默认 `--name cig_butt_yolo26n --train-dir runs/train/cig_butt_yolo26n`）；
+- 换回当前融合权重：`copy models\soups\soup_a0.25.pt models\best.pt`，重跑 `python evaluate.py --weights models/best.pt --imgsz 512 --name cig_butt_yolo26n_soup_a025 --train-dir runs/finetune/cig_butt_yolo26n_ft_aug_mild --workers 0`。
 
 **Q9：外部数据微调为什么原始验证集指标会略降？**  
 外部数据（真实街景、密集烟头、大图切块）分布与课程原始数据差异很大，微调是在“原始数据近乎满分”与“真实复杂场景泛化”之间做权衡。评估时同时看原始 val 与外部 val/test 两组指标：原始 val 轻微波动（仍在 0.99+ / 0.88+ 量级）换取外部场景 mAP50 大幅提升，属于预期行为；是否切换权重以两组指标的综合权衡为准。
@@ -752,7 +796,7 @@ WebUI 滑块或 API 的 `conf`/`iou`；默认 0.25/0.45。追求少误报调高 
 
 **Q11：其他电脑 / 手机打开 WebUI 后，点「开启我的摄像头」提示无法调用摄像头或权限被拒？**  
 浏览器规定只有 `localhost` 或 HTTPS 页面才能直接用 `getUserMedia` 开摄像头，通过 `http://<本机IP>:7860` 打开会被浏览器禁止：
-1. 电脑端（Chrome）：在**那台电脑**地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`，把 WebUI 面板底部显示的当前页面地址（如 `http://192.168.15.140:7860`）填入并选 Enabled，重启浏览器后再点「开启我的摄像头」；Edge 用 `edge://flags/` 做同样设置。
+1. 电脑端（Chrome）：在**那台电脑**地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`，把 WebUI 面板底部显示的当前页面地址（如 `http://192.168.0.241:7860`）填入并选 Enabled，重启浏览器后再点「开启我的摄像头」；Edge 用 `edge://flags/` 做同样设置。
 2. 手机端不想改 flags：点「手机拍照检测」，调用系统相机拍一张后自动上传检测，检出同样会报警并上报服务器（保存抓拍 + 邮件 / 短信通知）。
 3. 浏览器弹出摄像头权限提示时点「允许」；若之前点过拒绝，在地址栏左侧站点设置里把摄像头重新改为允许。
 4. 不要用 `file://` 打开页面，也不要通过未放行的端口访问；确保该设备能访问 `http://<本机IP>:7860` 且同机 `5000` API 正常（面板的检测请求发往同主机的 5000 端口，启动方式 `python app.py`）。
@@ -762,14 +806,14 @@ WebUI 滑块或 API 的 `conf`/`iou`；默认 0.25/0.45。追求少误报调高 
 ## 十二、交付物清单
 
 - 可运行项目：`烟头智能检测系统/`（含转换后数据集、模型、训练/评估产物、API、WebUI、摄像头监控、测试）
-- 部署权重与指标：`models/best.pt`（= 微调权重）、`models/model_info.json`；微调与基线权重存档：`models/best_finetune.pt`、`models/best_baseline.pt`；对比指标：`models/finetune_eval.json`
+- 部署权重与指标：`models/best.pt`（= 75% v1 + 25% 温和异色增强融合权重）、`models/model_info.json`；权重存档：`models/best_v1.pt`、`models/best_finetune_aug_mild.pt`、`models/best_baseline.pt`、`models/soups/soup_a0.25.pt`；对比指标：`models/finetune_eval.json`、`models/aug_eval.json`、`models/aug_eval_mild.json`、`models/soup_a025_eval.json`
 - 外部真实数据（微调用）：`dataset_external/`（含 `SOURCES.md` 来源与许可、`manifest.csv` 逐图来源、可删不影响原始流程）
 - 摄像头演示视频：`assets/camera_demo.mp4`（`make_demo_video.py` 可重制）；实时监控代码 `camera.py`；报警抓拍与事件示例 `outputs/camera_events/`
 - 报警通知：`notify.py`、`notify_config.json`、`notify_config.example.json`、`tests/test_notify.py`；通知记录与演练预览运行后生成 `outputs/notifications/`（`history.jsonl`、`preview/`）
-- 训练/验证证据：`runs/train/cig_butt_yolo26n/`、`runs/finetune/cig_butt_yolo26n_ft/`、`runs/val/cig_butt_yolo26n/`、`runs/val/cig_butt_yolo26n_ft/`
+- 训练/验证证据：`runs/train/cig_butt_yolo26n/`、`runs/finetune/cig_butt_yolo26n_ft/`、`runs/finetune/cig_butt_yolo26n_ft_aug/`、`runs/finetune/cig_butt_yolo26n_ft_aug_mild/`、`runs/val/cig_butt_yolo26n/`、`runs/val/cig_butt_yolo26n_ft/`、`runs/val/cig_butt_yolo26n_soup_a025/`
 - 可视化与截图：`docs/images/`（当前部署权重曲线与 UI 截图）、`docs/images/baseline/`（基线曲线与 real_test 总览）、`docs/predictions/`
 - 文档：`README.md`、`docs/业务流程与代码说明.md`
 - 自动化测试：`tests/test_api.py`、`tests/test_camera.py`、`tests/test_notify.py`、`tests/test_client_camera.py`（共 43 个用例）；浏览器冒烟 `tests/webui_smoke.py`、`tests/webui_camera_smoke.py`、`tests/webui_client_camera_smoke.py`
-- 一键启动：`start_all.bat`（Flask 5000 + Gradio 7860）
+- 启动：`python app.py`（Flask 5000 + Gradio 7860，无需 bat 脚本）
 - 局域网访问：默认监听 `0.0.0.0`（直接 `python app.py`，启动日志打印自动探测的局域网地址；WebUI/API 页面地址自动显示局域网 IP）；仅本机访问加 `--api-host 127.0.0.1 --webui-host 127.0.0.1`
 - 轻量代码包：`dist/烟头智能检测系统_code.zip`（代码 + 权重 + 文档，不含重复的 264MB 图片副本，可用 `prepare_dataset.py --fresh` 重建数据）
