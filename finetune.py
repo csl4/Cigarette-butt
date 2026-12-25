@@ -49,6 +49,20 @@ def main() -> int:
     parser.add_argument("--mixup", type=float, default=0.05, help="mixup 概率")
     parser.add_argument("--multi-scale", type=float, default=0.3, dest="multi_scale",
                         help="多尺度训练幅度（0 表示关闭），提升不同分辨率下的鲁棒性")
+    # —— 颜色 / 几何 / 马赛克等增强参数（默认值保持旧配方不变）——
+    parser.add_argument("--hsv-h", type=float, default=0.015, dest="hsv_h", help="色相扰动幅度（0~0.5）")
+    parser.add_argument("--hsv-s", type=float, default=0.7, dest="hsv_s", help="饱和度扰动幅度（0~1）")
+    parser.add_argument("--hsv-v", type=float, default=0.4, dest="hsv_v", help="亮度扰动幅度（0~1）")
+    parser.add_argument("--translate", type=float, default=0.1, help="随机平移 / 裁剪比例")
+    parser.add_argument("--shear", type=float, default=0.0, help="随机错切角度（±）")
+    parser.add_argument("--perspective", type=float, default=0.0, help="透视变换幅度")
+    parser.add_argument("--flipud", type=float, default=0.0, help="上下翻转概率")
+    parser.add_argument("--fliplr", type=float, default=0.5, help="左右翻转概率")
+    parser.add_argument("--mosaic", type=float, default=1.0, help="马赛克拼图概率")
+    parser.add_argument("--erasing", type=float, default=0.4, help="随机擦除（遮挡）概率")
+    parser.add_argument("--copy-paste", type=float, default=0.0, dest="copy_paste", help="copy_paste 概率")
+    parser.add_argument("--warmup-epochs", type=float, default=1.0, dest="warmup_epochs",
+                        help="学习率预热轮数")
     parser.add_argument("--save-period", type=int, default=1, dest="save_period",
                         help="每 N 轮另存一份 epochN.pt（用于联合挑选权重），<=0 关闭")
     parser.add_argument("--cache", action="store_true", help="缓存图片到内存（内存紧张时不要开）")
@@ -87,15 +101,26 @@ def main() -> int:
         lr0=args.lr0,
         lrf=args.lrf,
         cos_lr=True,
-        warmup_epochs=1.0,
+        warmup_epochs=args.warmup_epochs,
         freeze=args.freeze if args.freeze > 0 else None,
         patience=args.patience,
         seed=args.seed,
         deterministic=True,
         close_mosaic=args.close_mosaic,
         degrees=args.degrees,
+        translate=args.translate,
         scale=args.scale,
+        shear=args.shear,
+        perspective=args.perspective,
+        flipud=args.flipud,
+        fliplr=args.fliplr,
+        mosaic=args.mosaic,
         mixup=args.mixup,
+        erasing=args.erasing,
+        copy_paste=args.copy_paste,
+        hsv_h=args.hsv_h,
+        hsv_s=args.hsv_s,
+        hsv_v=args.hsv_v,
         multi_scale=args.multi_scale,
         save_period=args.save_period,
         cache=args.cache,
