@@ -59,6 +59,7 @@
 ├── evaluate_finetune.py           # 微调前后对比评估（原始 val@512/640 + 外部 val/test），写 models/finetune_eval.json
 ├── make_demo_video.py             # 用 real_test 真实照片生成平滑推近的摄像头演示视频
 ├── start_all.bat / start_api.bat / start_webui.bat
+├── start_lan.bat / add_lan_firewall_rule.bat   # 局域网访问：0.0.0.0 启动 + 一键放行 5000/7860 入站规则
 ├── requirements.txt
 ├── dataset/                       # 转换后的数据（264MB 左右）
 │   ├── cig_butt.yaml
@@ -133,6 +134,18 @@ python app.py --mode api       # 仅 Flask API（5000）
 python app.py --mode webui     # 仅 Gradio WebUI（7860）
 python app.py --mode all --no-browser --api-port 5001 --webui-port 7861
 ```
+
+#### 4.2.1 局域网访问（手机 / 其他电脑）
+
+默认只监听 `127.0.0.1`，仅本机可访问。需要让同一 Wi‑Fi / 路由器的设备访问时：
+
+1. **放行防火墙**：双击 `add_lan_firewall_rule.bat`（UAC 点“是”），添加入站规则 TCP 7860 与 TCP 5000，仅对本地子网开放（规则名 `CigaretteButt WebUI 7860 - LAN`、`CigaretteButt API 5000 - LAN`，重复运行会先删后建）。
+2. **重启为局域网模式**：关闭当前服务，双击 `start_lan.bat`（等价于 `python app.py --mode all --api-host 0.0.0.0 --webui-host 0.0.0.0`）。
+3. 脚本会自动探测本机局域网 IP 并打印访问地址，例如：
+   - WebUI：`http://<本机IP>:7860`
+   - API：`http://<本机IP>:5000/health`
+
+注意：WebUI 的 API 文档页与“流畅实时流”地址按 `API_HOST` 拼接，会显示 `0.0.0.0:5000/...`；局域网其他设备调用时把 `0.0.0.0` 换成本机局域网 IP 即可（WebUI 在服务端进程内直接调用检测器，不依赖 HTTP）。5000 对局域网开放后，同网段设备可调用 `/api/camera/*`、`/api/notify/test` 等接口，联调结束可改回仅本机监听。
 
 ### 4.3 从零复现
 
@@ -724,4 +737,5 @@ WebUI「摄像头监控」Tab 视频源填 `0`（或 `1`、`2`…）即可用本
 - 可视化与截图：`docs/images/`（当前部署权重曲线与 UI 截图）、`docs/images/baseline/`（基线曲线与 real_test 总览）、`docs/predictions/`
 - 文档：`README.md`、`docs/业务流程与代码说明.md`
 - 一键启动：`start_all.bat`（Flask 5000 + Gradio 7860）
+- 局域网访问：`start_lan.bat`（API 5000 与 WebUI 7860 均监听 0.0.0.0）+ `add_lan_firewall_rule.bat`（管理员运行，放行 5000/7860 入站，仅本地子网）
 - 轻量代码包：`dist/烟头智能检测系统_code.zip`（代码 + 权重 + 文档，不含重复的 264MB 图片副本，可用 `prepare_dataset.py --fresh` 重建数据）
