@@ -24,12 +24,15 @@ from config import API_HOST, API_PORT, WEBUI_HOST, WEBUI_PORT, display_host
 from detector import get_detector
 
 
-def _access_line(label: str, host: str, port: int) -> str:
+def _access_line(label: str, host: str, port: int, path: str = "") -> str:
     """生成启动日志里的访问地址：监听通配地址时给出局域网地址并附本机地址。"""
     shown = display_host(host)
     if host in ("0.0.0.0", "::", ""):
-        return f"[启动] {label} -> http://{shown}:{port}   （局域网可访问；本机也可用 http://127.0.0.1:{port}）"
-    return f"[启动] {label} -> http://{shown}:{port}"
+        return (
+            f"[启动] {label} -> http://{shown}:{port}{path}   "
+            f"（局域网可访问；本机也可用 http://127.0.0.1:{port}{path}）"
+        )
+    return f"[启动] {label} -> http://{shown}:{port}{path}"
 
 
 def _port_in_use(host: str, port: int) -> bool:
@@ -72,7 +75,7 @@ def main() -> None:
         from api import app
 
         print(_access_line("Flask JSON API", args.api_host, args.api_port))
-        print(_access_line("健康检查      ", args.api_host, args.api_port) + "/health")
+        print(_access_line("健康检查      ", args.api_host, args.api_port, "/health"))
         try:
             from waitress import serve
 
@@ -109,7 +112,7 @@ def main() -> None:
     api_thread.start()
     print("=" * 72)
     print(_access_line("Flask JSON API", args.api_host, args.api_port))
-    print(_access_line("健康检查      ", args.api_host, args.api_port) + "/health")
+    print(_access_line("健康检查      ", args.api_host, args.api_port, "/health"))
     print(_access_line("Gradio WebUI ", args.webui_host, args.webui_port))
     print("[提示] 按 Ctrl+C 停止服务")
     print("=" * 72)
