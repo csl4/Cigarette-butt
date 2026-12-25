@@ -251,6 +251,9 @@ class CameraMonitor:
         self._last_alarm: dict | None = None
         self._last_alarm_ts = 0.0
         self._last_frame_at = 0.0
+        # 浏览器端摄像头（每台电脑/手机用自己的摄像头）上报的报警：按来源做冷却去抖
+        self._client_alarm_ts: dict[str, float] = {}
+        self._client_alarm_count = 0
 
     # ------------------------------------------------------------------ 生命周期
     @property
@@ -612,8 +615,12 @@ class CameraMonitor:
         infer_ms: float,
         frame_index: int,
         cfg: dict[str, Any],
+        event_extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """保存报警抓拍图并生成事件对象（同时追加到 JSONL 日志）。"""
+        """保存报警抓拍图并生成事件对象（同时追加到 JSONL 日志）。
+
+        event_extra 用于浏览器端摄像头报警追加 client / conf / imgsz / 自定义 message 等字段。
+        """
         now = datetime.now().astimezone()
         event: dict[str, Any] = {
             "event_id": uuid.uuid4().hex[:10],
@@ -627,6 +634,8 @@ class CameraMonitor:
             "alarm_frames": cfg["alarm_frames"],
             "message": "连续多帧检测到烟头，触发报警，请及时清理并核查吸烟行为",
         }
+        if event_extra:
+            event.update(event_extra)
         try:
             event_dir = Path(CAMERA_EVENT_DIR)
             event_dir.mkdir(parents=True, exist_ok=True)
@@ -647,6 +656,73 @@ class CameraMonitor:
         except Exception as exc:  # 落盘失败不影响实时画面
             event["snapshot_error"] = str(exc)
         return event
+
+    def record_client_alarm(
+        self,
+        jpeg: bytes,
+        count: int,
+        max_conf: float,
+        infer_ms: float = 0.0,
+        *,
+        source_label: str,
+        alarm_frames: int = 3,
+        cooldown: float = 30.0,
+        client: str = "",
+        conf: float | None = None,
+        imgsz: int | None = None,
+    ) -> dict[str, Any]:
+        """记录浏览器端摄像头（每台电脑/手机用自己的摄像头）上报的报警。
+
+        抓拍图（浏览器端回传的带框画面）保存到 CAMERA_EVENT_DIR 并追加 events.jsonl，
+        同时放进事件队列，WebUI 的“报警事件记录 / 最近报警抓拍”和 /api/camera/events 都能看到；
+        按 source_label（含客户端 IP）做冷却去抖，成功后调用 notify.notify_alarm 推送邮件/短信。
+        """
+        label = str(source_label or "浏览器摄像头").strip()[:80] or "浏览器摄像头"
+        cooldown_f = max(0.0, float(cooldown or 0.0))
+        with self._lock:
+            now = time.time()
+            last = self._client_alarm_ts.get(label, 0.0)
+            if cooldown_f > 0 and (now - last) < cooldown_f:
+                return {
+                    "recorded": False,
+                    "skipped": True,
+                    "reason": "cooldown",
+                    "retry_after": round(max(0.0, cooldown_f - (now - last)), 2),
+                }
+            self._client_alarm_ts[label] = now
+            frame_index = self._frames
+
+        vis = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if vis is None:
+            with self._lock:  # 无效图片不占用冷却名额
+                self._client_alarm_ts.pop(label, None)
+            raise CameraParameterError("报警抓拍图无法解码，image 需为有效的 JPG/PNG base64")
+
+        cfg = {
+            "source_label": label,
+            "source_type": "client_browser",
+            "alarm_frames": max(1, min(60, int(alarm_frames or 1))),
+        }
+        extra: dict[str, Any] = {
+            "client": str(client or "")[:120],
+            "message": "浏览器端（当前设备）摄像头连续多帧检测到烟头，触发报警，请及时清理并核查吸烟行为",
+        }
+        if conf is not None:
+            extra["conf"] = round(float(conf), 3)
+        if imgsz is not None:
+            extra["imgsz"] = int(imgsz)
+        event = self._make_alarm_event(
+            vis, int(count), float(max_conf), float(infer_ms), int(frame_index), cfg, event_extra=extra
+        )
+        with self._lock:
+            self._events.appendleft(event)
+            self._client_alarm_count += 1
+        # 异步推送邮件/短信通知：仅入队，不阻塞请求；失败也不影响报警记录
+        try:
+            notify.notify_alarm(event)
+        except Exception:
+            pass
+        return {"recorded": True, "skipped": False, "event": event}
 
     # ------------------------------------------------------------------ 读取
     def get_latest_jpeg(self) -> tuple[bytes | None, int]:
@@ -717,6 +793,7 @@ class CameraMonitor:
                 "alarm_active": bool(self._connected and self._streak >= self._alarm_frames),
                 "detection_streak": self._streak,
                 "alarm_count": self._alarm_count,
+                "client_alarm_count": self._client_alarm_count,
                 "last_alarm": dict(self._last_alarm) if self._last_alarm else None,
                 "started_at": self._started_at,
                 "last_frame_at": _iso(self._last_frame_at) if self._last_frame_at else None,

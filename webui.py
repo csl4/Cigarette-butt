@@ -247,17 +247,61 @@ pre.code-block { margin: 8px 0 0; padding: 13px 15px; border-radius: 12px; backg
 .footer-note { text-align: center; margin: 18px 0 4px; font-size: 12px; color: #8b8173; line-height: 1.7; }
 .footer-note b { color: #5c5346; font-weight: 700; }
 
+/* ---------- Client camera (每台设备用自己的摄像头) ---------- */
+.cc-card { background: var(--cb-paper); border: 1px solid var(--cb-line); border-radius: 18px; padding: 14px 16px 15px; box-shadow: 0 10px 30px rgba(22, 32, 44, 0.055); margin: 2px 0 6px; transition: border-color .18s ease, box-shadow .18s ease; }
+.cc-card.cc-alarm-on { border-color: #f0a8a0; box-shadow: 0 0 0 3px rgba(230, 46, 46, 0.14), 0 10px 30px rgba(22, 32, 44, 0.055); }
+.cc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.cc-title { font-size: 16px; font-weight: 800; color: var(--cb-ink); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cc-kicker { font-size: 10.5px; font-weight: 800; letter-spacing: 0.6px; color: var(--cb-red-dark); background: #fdeceb; border-radius: 999px; padding: 3px 9px; }
+.cc-sub { margin-top: 3px; font-size: 12px; line-height: 1.55; color: #8b8173; }
+.cc-badge { flex: none; font-size: 11.5px; font-weight: 800; padding: 5px 11px; border-radius: 999px; background: #f1ece3; color: #7b7263; border: 1px solid #e3dacb; white-space: nowrap; }
+.cc-badge.on { background: #eef8f3; color: #14654d; border-color: #bfe3d2; }
+.cc-badge.alarm { background: #e62e2e; color: #fff; border-color: #e62e2e; }
+.cc-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr); gap: 14px; align-items: start; }
+.cc-stage { position: relative; overflow: hidden; border-radius: 14px; background: #101822; aspect-ratio: 16 / 9; border: 1px solid #1f2c3c; }
+.cc-stage canvas { display: block; width: 100%; height: 100%; object-fit: contain; background: #101822; }
+.cc-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 14px; color: rgba(255, 255, 255, 0.62); font-size: 13px; line-height: 1.7; background: radial-gradient(420px 220px at 50% 40%, rgba(230, 46, 46, 0.16), transparent 70%); pointer-events: none; }
+.cc-placeholder b { color: #fff; font-size: 15px; display: block; }
+.cc-placeholder.hide { display: none; }
+.cc-alert { position: absolute; left: 12px; top: 12px; padding: 7px 13px; border-radius: 10px; background: #e62e2e; color: #fff; font-size: 13px; font-weight: 800; letter-spacing: 0.3px; box-shadow: 0 8px 22px rgba(230, 46, 46, 0.45); opacity: 0; transform: translateY(-6px); transition: opacity .18s ease, transform .18s ease; pointer-events: none; }
+.cc-alert.show { opacity: 1; transform: translateY(0); }
+.cc-live-chip { position: absolute; right: 12px; top: 12px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(16, 24, 34, 0.62); backdrop-filter: blur(4px); border: 1px solid rgba(255, 255, 255, 0.16); display: none; }
+.cc-live-chip.show { display: block; }
+.cc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cc-stat { padding: 8px 10px; border-radius: 10px; background: #f8f5ef; border: 1px solid #ebe4d8; }
+.cc-stat span { display: block; font-size: 10.5px; color: #8b8173; white-space: nowrap; }
+.cc-stat strong { display: block; margin-top: 2px; font-size: 17px; font-weight: 800; color: var(--cb-ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.cc-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.cc-controls label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 700; color: #6b6254; }
+.cc-controls input, .cc-controls select { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 9px; border: 1px solid #ddd4c4; background: #fffdf9; font-size: 12.5px; color: var(--cb-ink); font-family: inherit; }
+.cc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 11px; }
+.cc-btn { border: 1px solid #ddd4c4; background: #fffdf9; color: var(--cb-ink); font-weight: 700; font-size: 12.5px; padding: 9px 14px; border-radius: 11px; cursor: pointer; font-family: inherit; transition: filter .15s ease, box-shadow .15s ease; }
+.cc-btn:hover:not(:disabled) { filter: brightness(0.97); }
+.cc-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+.cc-btn-primary { background: linear-gradient(135deg, #e62e2e 0%, #c81e1e 100%); border: none; color: #fff; box-shadow: 0 9px 20px rgba(230, 46, 46, 0.24); flex: 1; min-width: 128px; }
+.cc-btn-primary:hover:not(:disabled) { filter: brightness(1.06); box-shadow: 0 11px 24px rgba(230, 46, 46, 0.32); }
+.cc-msg { margin-top: 9px; font-size: 11.5px; line-height: 1.6; border-radius: 9px; padding: 7px 10px; display: none; word-break: break-word; }
+.cc-msg.show { display: block; }
+.cc-msg.ok { background: #eef8f3; border: 1px solid #bfe3d2; color: #14654d; }
+.cc-msg.err { background: #fff3f1; border: 1px solid #f3c8c2; color: var(--cb-red-dark); }
+.cc-msg.info { background: #fbf8f2; border: 1px solid #ebe4d8; color: #5b6472; }
+.cc-tip { margin-top: 9px; font-size: 11px; line-height: 1.65; color: #8b8173; }
+.cc-tip code { font-family: Consolas, "Courier New", monospace; font-size: 11px; background: #f3ede2; color: #9c2a21; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+.cc-tip.cc-tip-warn { color: #8a5a00; background: #fff9ec; border: 1px solid #f0d9a8; border-radius: 9px; padding: 7px 10px; }
+
 @media (max-width: 960px) {
   .hero h1 { font-size: 34px; }
   .hero-stats, .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .meta-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .doc-grid { grid-template-columns: 1fr; }
+  .cc-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   #hero { padding: 24px 20px 20px; border-radius: 18px; }
   .hero h1 { font-size: 28px; }
   .batch-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .result-conf { display: none; }
+  .cc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 """
 
@@ -609,6 +653,7 @@ def render_api_docs(info: dict) -> str:
             <tr><td><span class="method get">GET</span></td><td><code> /api/camera/status </code></td><td>监控状态：帧率、已处理帧、报警次数与最近事件</td></tr>
             <tr><td><span class="method get">GET</span></td><td><code> /api/camera/stream </code></td><td>MJPEG 实时画面流（带检测框，浏览器可直接打开）</td></tr>
             <tr><td><span class="method get">GET</span></td><td><code> /api/camera/frame </code> · <code> /api/camera/events </code></td><td>最新一帧 JPEG；最近报警事件与抓拍链接</td></tr>
+            <tr><td><span class="method post">POST</span></td><td><code> /api/camera/client-alarm </code></td><td>浏览器端（各设备自己的摄像头）报警上报：保存带框抓拍、记录事件并触发邮件/短信通知（同一来源按 cooldown 去抖）</td></tr>
             <tr><td><span class="method get">GET</span></td><td><code> /api/notify/status </code></td><td>报警通知（邮件/短信）渠道是否就绪、冷却设置与最近发送记录</td></tr>
             <tr><td><span class="method post">POST</span></td><td><code> /api/notify/test </code></td><td>发送测试通知（可选 <code class="inline">{{"channels": ["email"]}}</code>），验证邮件/短信渠道</td></tr>
             <tr><td><span class="method get">GET</span></td><td><code> /api/example </code></td><td>动态返回当前地址的 curl / Python 调用示例</td></tr>
@@ -961,6 +1006,316 @@ def camera_poll_ui():
 
 
 # ---------------------------------------------------------------------------
+# 我的摄像头：每台电脑 / 手机用访问者自己的摄像头（浏览器采集 → 服务端 YOLO 检测）
+# ---------------------------------------------------------------------------
+def _client_camera_html() -> str:
+    """「我的摄像头」面板 HTML（每台设备各自用自己的摄像头，浏览器 getUserMedia 采集）。"""
+    replacements = [
+        ("__DEF_CONF__", f"{float(DEFAULT_CONF):.2f}"),
+        ("__DEF_ALARM_FRAMES__", str(int(CAMERA_ALARM_FRAMES))),
+        ("__DEF_COOLDOWN__", str(int(CAMERA_ALARM_COOLDOWN))),
+        ("__DEF_INTERVAL__", "200"),
+        ("__API_HOST_SHOWN__", display_host(API_HOST)),
+        ("__API_PORT_SHOWN__", str(API_PORT)),
+        ("__WEBUI_PORT_SHOWN__", str(WEBUI_PORT)),
+    ]
+    html = r'''<div class="cc-card" id="cc-card">
+  <div class="cc-head">
+    <div>
+      <div class="cc-title">我的摄像头 <span class="cc-kicker">使用当前这台电脑 / 手机的摄像头</span></div>
+      <div class="cc-sub">每台设备用各自的摄像头：点「开启我的摄像头」后由<b>当前浏览器</b>采集画面，逐帧发送到服务器上的 YOLO26 模型检测并回传带框画面；连续多帧检出即报警，并自动上报服务器保存抓拍、推送邮件 / 短信通知。</div>
+    </div>
+    <div class="cc-badge" id="cc-badge">未开启</div>
+  </div>
+  <div class="cc-grid">
+    <div class="cc-stage">
+      <canvas id="cc-canvas" width="960" height="540"></canvas>
+      <div class="cc-placeholder" id="cc-placeholder"><b>摄像头未开启</b><span>点击右侧「开启我的摄像头」，浏览器会请求使用本机摄像头权限</span></div>
+      <div class="cc-alert" id="cc-alert">发现烟头 · 已报警</div>
+      <div class="cc-live-chip" id="cc-live">LIVE · 本机摄像头</div>
+    </div>
+    <div class="cc-side">
+      <div class="cc-stats">
+        <div class="cc-stat"><span>处理帧数</span><strong id="cc-frames">0</strong></div>
+        <div class="cc-stat"><span>处理帧率 FPS</span><strong id="cc-fps">0.0</strong></div>
+        <div class="cc-stat"><span>当前检出</span><strong id="cc-count">0</strong></div>
+        <div class="cc-stat"><span>最高置信度</span><strong id="cc-conf-max">—</strong></div>
+        <div class="cc-stat"><span>连续检出帧</span><strong id="cc-streak">0</strong></div>
+        <div class="cc-stat"><span>报警次数</span><strong id="cc-alarms">0</strong></div>
+      </div>
+      <div class="cc-controls">
+        <label>置信度 conf<input id="cc-conf" type="number" min="0.05" max="0.95" step="0.05" value="__DEF_CONF__"></label>
+        <label>推理尺寸 imgsz<select id="cc-imgsz"><option value="512">512</option><option value="640" selected>640</option><option value="800">800</option></select></label>
+        <label>连续报警帧数<input id="cc-frames-th" type="number" min="1" max="10" step="1" value="__DEF_ALARM_FRAMES__"></label>
+        <label>报警冷却（秒）<input id="cc-cooldown" type="number" min="0" max="60" step="1" value="__DEF_COOLDOWN__"></label>
+        <label>检测间隔（毫秒）<input id="cc-interval" type="number" min="80" max="2000" step="20" value="__DEF_INTERVAL__"></label>
+      </div>
+      <div class="cc-actions">
+        <button id="cc-start" type="button" class="cc-btn cc-btn-primary">开启我的摄像头</button>
+        <button id="cc-stop" type="button" class="cc-btn" disabled>停止</button>
+        <button id="cc-photo-btn" type="button" class="cc-btn">手机拍照检测</button>
+        <input id="cc-photo" type="file" accept="image/*" capture="environment" style="display:none">
+      </div>
+      <div class="cc-msg" id="cc-msg"></div>
+      <div class="cc-tip" id="cc-tip"><b>提示：</b>浏览器只允许 <code>localhost</code> 或 HTTPS 页面直接使用摄像头。其他电脑 / 手机用 <code>http://__API_HOST_SHOWN__:__WEBUI_PORT_SHOWN__</code> 访问时若提示无法调用摄像头：在该设备 Chrome 打开 <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>（Edge 为 <code>edge://flags/</code>），把 <code id="cc-origin">当前页面地址</code> 填入、选 Enabled 并重启浏览器即可；手机等不便改设置的设备可直接用「手机拍照检测」。</div>
+    </div>
+  </div>
+  <video id="cc-video" playsinline muted autoplay style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
+</div>'''
+    for token, value in replacements:
+        html = html.replace(token, value)
+    return html
+
+
+def _client_camera_js() -> str:
+    """「我的摄像头」面板的 js_on_load 脚本：getUserMedia 采集 → /api/detect → 连续帧报警 → /api/camera/client-alarm。"""
+    js = r"""
+(function () {
+  if (window.__ccCleanup) { try { window.__ccCleanup(); } catch (e) {} }
+  const root = element;
+  const q = (id) => root.querySelector('#' + id);
+  const card = q('cc-card');
+  if (!card) return;
+  const API_BASE = location.protocol + '//' + location.hostname + ':' + __API_PORT__;
+  const work = document.createElement('canvas');
+  const wctx = work.getContext('2d');
+  let stream = null, running = false, busy = false, timer = null, flashTimer = null;
+  let frames = 0, streak = 0, alarms = 0, lastAlarmAt = 0, fps = 0, lastResultAt = 0, errCount = 0;
+
+  const setText = (id, v) => { const el = q(id); if (el) el.textContent = String(v); };
+  const updateBadge = (text, cls) => { const el = q('cc-badge'); if (!el) return; el.textContent = text; el.className = 'cc-badge' + (cls ? ' ' + cls : ''); };
+  function msg(text, kind) {
+    const el = q('cc-msg'); if (!el) return;
+    if (!text) { el.className = 'cc-msg'; el.textContent = ''; return; }
+    el.className = 'cc-msg show ' + (kind || 'info');
+    el.textContent = text;
+  }
+  function numVal(id, def, lo, hi) {
+    const el = q(id);
+    let v = el ? parseFloat(el.value) : NaN;
+    if (!isFinite(v)) v = def;
+    return Math.min(hi, Math.max(lo, v));
+  }
+  function clientLabel() {
+    try {
+      const ua = navigator.userAgent || '';
+      const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad|Mac OS/.test(ua) ? 'iOS/macOS' : /Linux/.test(ua) ? 'Linux' : '未知系统';
+      const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '浏览器';
+      return os + ' · ' + br;
+    } catch (e) { return ''; }
+  }
+  function showAnnotated(dataUrl) {
+    if (!dataUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = q('cc-canvas');
+      if (!c) return;
+      if (c.width !== img.naturalWidth || c.height !== img.naturalHeight) { c.width = img.naturalWidth; c.height = img.naturalHeight; }
+      c.getContext('2d').drawImage(img, 0, 0);
+      const ph = q('cc-placeholder'); if (ph) ph.classList.add('hide');
+    };
+    img.src = dataUrl;
+  }
+  function flashAlarm(count) {
+    const el = q('cc-alert'); if (!el) return;
+    el.textContent = '发现烟头（' + count + ' 个）· 已触发报警';
+    el.classList.add('show');
+    card.classList.add('cc-alarm-on');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { el.classList.remove('show'); card.classList.remove('cc-alarm-on'); }, 2600);
+  }
+  async function sendAlarm(imageDataUrl, count, maxConf, inferMs, conf, imgsz, alarmFrames, cooldown) {
+    if (!imageDataUrl) { msg('已触发页面报警（无带框抓拍图可上报服务器）', 'ok'); return; }
+    try {
+      const payload = { image: imageDataUrl, count: count, max_confidence: maxConf || 0.01, alarm_frames: alarmFrames, cooldown: cooldown, infer_ms: inferMs || 0, conf: conf, imgsz: imgsz, client: clientLabel() };
+      const resp = await fetch(API_BASE + '/api/camera/client-alarm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const j = await resp.json();
+      if (resp.ok && j.success) {
+        if (j.data && j.data.skipped) msg('页面已报警（服务器冷却中，未重复记录：' + (j.message || '') + '）', 'info');
+        else msg('已触发报警并上报服务器：带框抓拍已保存，邮件 / 短信通知已入队。', 'ok');
+      } else {
+        msg('页面已报警，但上报服务器失败：' + ((j && j.error && j.error.message) || ('HTTP ' + resp.status)), 'err');
+      }
+    } catch (e) {
+      msg('页面已报警，但上报服务器失败：' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+
+  function schedule(ms) { clearTimeout(timer); if (!running) return; timer = setTimeout(tick, Math.max(0, ms)); }
+
+  async function tick() {
+    if (!running || busy) return;
+    busy = true;
+    const t0 = performance.now();
+    try {
+      const video = q('cc-video');
+      if (!video || !video.videoWidth) { busy = false; schedule(150); return; }
+      const scale = Math.min(1, 960 / video.videoWidth);
+      const w = Math.max(2, Math.round(video.videoWidth * scale));
+      const h = Math.max(2, Math.round(video.videoHeight * scale));
+      if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
+      wctx.drawImage(video, 0, 0, w, h);
+      const blob = await new Promise((res) => work.toBlob(res, 'image/jpeg', 0.82));
+      if (!running) { busy = false; return; }
+      if (!blob) throw new Error('无法截取摄像头画面');
+      const conf = numVal('cc-conf', 0.25, 0.05, 0.95);
+      const imgsz = Math.round(numVal('cc-imgsz', 640, 320, 1280));
+      const fd = new FormData();
+      fd.append('image', blob, 'frame.jpg');
+      fd.append('conf', String(conf));
+      fd.append('imgsz', String(imgsz));
+      fd.append('iou', '0.45');
+      fd.append('return_image', '1');
+      const resp = await fetch(API_BASE + '/api/detect', { method: 'POST', body: fd });
+      const j = await resp.json();
+      if (!running) { busy = false; return; }
+      if (!resp.ok || !j.success) throw new Error((j && j.error && j.error.message) || ('HTTP ' + resp.status));
+      errCount = 0;
+      const m = q('cc-msg');
+      if (m && m.textContent.indexOf('检测请求失败') === 0) msg('');
+      handleFrame(j, conf, imgsz);
+    } catch (e) {
+      errCount += 1;
+      msg('检测请求失败：' + (e && e.message ? e.message : e) + '（请确认 Flask API 正在运行且与 WebUI 同机，启动方式：python app.py）', 'err');
+      if (errCount >= 5) { busy = false; stop('连续 5 次检测请求失败，已停止摄像头'); return; }
+    }
+    busy = false;
+    const interval = numVal('cc-interval', 200, 80, 5000);
+    schedule(Math.max(30, interval - (performance.now() - t0)));
+  }
+
+  function handleFrame(j, conf, imgsz) {
+    frames += 1;
+    const now = performance.now();
+    if (lastResultAt) { const inst = 1000 / Math.max(1, now - lastResultAt); fps = fps ? fps * 0.8 + inst * 0.2 : inst; }
+    lastResultAt = now;
+    const count = Number(j.count || 0);
+    const mc = Number(j.max_confidence || 0);
+    streak = count > 0 ? streak + 1 : 0;
+    setText('cc-frames', frames);
+    setText('cc-fps', fps.toFixed(1));
+    setText('cc-count', count);
+    setText('cc-conf-max', count > 0 ? (mc * 100).toFixed(1) + '%' : '—');
+    setText('cc-streak', streak);
+    if (j.annotated_image) showAnnotated(j.annotated_image);
+    const alarmFrames = Math.round(numVal('cc-frames-th', 3, 1, 60));
+    const cooldown = numVal('cc-cooldown', 30, 0, 3600);
+    if (count > 0 && streak >= alarmFrames && (Date.now() - lastAlarmAt) >= cooldown * 1000) {
+      lastAlarmAt = Date.now();
+      alarms += 1;
+      setText('cc-alarms', alarms);
+      flashAlarm(count);
+      sendAlarm(j.annotated_image, count, mc, Number(j.inference_ms || 0), conf, imgsz, alarmFrames, cooldown);
+    }
+  }
+
+  async function start() {
+    if (running) return;
+    msg('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      msg('无法调用摄像头：当前页面不是 localhost / HTTPS 安全环境（HTTP 局域网地址），浏览器会禁止网页使用摄像头。请看卡片底部说明（Chrome / Edge 把本页加入安全来源后重启浏览器），或点击「手机拍照检测」。', 'err');
+      const tip = q('cc-tip'); if (tip) tip.classList.add('cc-tip-warn');
+      return;
+    }
+    const sb = q('cc-start'); if (sb) sb.disabled = true;
+    updateBadge('正在打开摄像头…', '');
+    msg('正在请求摄像头权限，若浏览器弹出提示请点击「允许」…', 'info');
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    } catch (err) {
+      const map = { NotAllowedError: '摄像头权限被拒绝，请在浏览器地址栏允许摄像头访问后重试', NotFoundError: '未检测到摄像头设备', NotReadableError: '摄像头被其他程序占用或硬件异常', OverconstrainedError: '摄像头不支持请求的分辨率', SecurityError: '浏览器安全限制：请使用 localhost 或 HTTPS 访问' };
+      msg('打开摄像头失败：' + (map[err.name] || ((err.name || 'Error') + ' - ' + (err.message || ''))), 'err');
+      updateBadge('未开启', '');
+      if (sb) sb.disabled = false;
+      return;
+    }
+    const video = q('cc-video');
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) {}
+    const t0 = Date.now();
+    while (video.videoWidth === 0 && Date.now() - t0 < 4000) { await new Promise((r) => setTimeout(r, 60)); }
+    running = true; busy = false; errCount = 0; frames = 0; streak = 0; alarms = 0; fps = 0; lastResultAt = 0;
+    setText('cc-frames', '0'); setText('cc-fps', '0.0'); setText('cc-count', '0');
+    setText('cc-conf-max', '—'); setText('cc-streak', '0'); setText('cc-alarms', '0');
+    const tb = q('cc-stop'); if (tb) tb.disabled = false;
+    const live = q('cc-live'); if (live) live.classList.add('show');
+    const ph = q('cc-placeholder'); if (ph) ph.classList.add('hide');
+    updateBadge('运行中 · ' + (video.videoWidth || '?') + '×' + (video.videoHeight || '?'), 'on');
+    msg('摄像头已开启，正在实时检测…（检测由服务器上的 YOLO26 模型完成）', 'info');
+    schedule(0);
+  }
+
+  function stop(notice) {
+    running = false;
+    clearTimeout(timer); timer = null; busy = false;
+    if (stream) { try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {} stream = null; }
+    const v = q('cc-video');
+    if (v) { try { v.pause(); } catch (e) {} try { v.srcObject = null; } catch (e) {} }
+    const live = q('cc-live'); if (live) live.classList.remove('show');
+    const sb = q('cc-start'); if (sb) sb.disabled = false;
+    const tb = q('cc-stop'); if (tb) tb.disabled = true;
+    const ph = q('cc-placeholder'); if (ph) ph.classList.remove('hide');
+    if (notice) { updateBadge('已停止', ''); msg(notice, 'info'); }
+  }
+
+  async function detectPhoto(file) {
+    if (!file) return;
+    const conf = numVal('cc-conf', 0.25, 0.05, 0.95);
+    const imgsz = Math.round(numVal('cc-imgsz', 640, 320, 1280));
+    msg('正在检测照片「' + file.name + '」…', 'info');
+    try {
+      const fd = new FormData();
+      fd.append('image', file, file.name || 'photo.jpg');
+      fd.append('conf', String(conf));
+      fd.append('imgsz', String(imgsz));
+      fd.append('iou', '0.45');
+      fd.append('return_image', '1');
+      const resp = await fetch(API_BASE + '/api/detect', { method: 'POST', body: fd });
+      const j = await resp.json();
+      if (!resp.ok || !j.success) throw new Error((j && j.error && j.error.message) || ('HTTP ' + resp.status));
+      const count = Number(j.count || 0), mc = Number(j.max_confidence || 0);
+      if (j.annotated_image) showAnnotated(j.annotated_image);
+      setText('cc-count', count);
+      setText('cc-conf-max', count > 0 ? (mc * 100).toFixed(1) + '%' : '—');
+      if (count > 0) {
+        const cooldown = numVal('cc-cooldown', 30, 0, 3600);
+        const alarmFrames = Math.round(numVal('cc-frames-th', 3, 1, 60));
+        flashAlarm(count);
+        if (Date.now() - lastAlarmAt >= cooldown * 1000) {
+          lastAlarmAt = Date.now();
+          alarms += 1;
+          setText('cc-alarms', alarms);
+          await sendAlarm(j.annotated_image, count, mc, Number(j.inference_ms || 0), conf, imgsz, alarmFrames, cooldown);
+        } else {
+          msg('检出 ' + count + ' 个烟头（报警冷却中，本次仅页面提示）', 'info');
+        }
+      } else {
+        msg('未检出烟头', 'info');
+      }
+    } catch (e) {
+      msg('照片检测失败：' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+
+  const originEl = q('cc-origin'); if (originEl) originEl.textContent = location.origin;
+  if (!window.isSecureContext) {
+    msg('当前通过 HTTP 局域网地址访问：浏览器会禁止网页直接使用摄像头（可改用「手机拍照检测」，或按卡片底部说明把本页地址加入 Chrome / Edge 安全来源）。', 'info');
+  }
+  q('cc-start').addEventListener('click', start);
+  q('cc-stop').addEventListener('click', () => stop('摄像头已停止'));
+  q('cc-photo-btn').addEventListener('click', () => q('cc-photo').click());
+  q('cc-photo').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    detectPhoto(f);
+    e.target.value = '';
+  });
+  window.__ccCleanup = () => { try { stop(); } catch (e) {} };
+})();
+"""
+    return js.replace("__API_PORT__", str(API_PORT))
+
+
+# ---------------------------------------------------------------------------
 # 界面构建
 # ---------------------------------------------------------------------------
 def build_demo(info: dict | None = None) -> tuple[gr.Blocks, gr.Theme]:
@@ -1070,9 +1425,21 @@ def build_demo(info: dict | None = None) -> tuple[gr.Blocks, gr.Theme]:
 
             # ---------------- 摄像头实时监控 ----------------
             with gr.Tab("摄像头监控", id="camera"):
+                gr.HTML(section_head("03", "摄像头实时监控", "每台电脑 / 手机可点下方「我的摄像头」使用自己的摄像头实时检测（浏览器采集，服务端检测）；也可在下方左侧接入服务端摄像头 / RTSP / 本地视频做服务端监控"))
+                gr.HTML(
+                    value=_client_camera_html(),
+                    html_template="${value}",
+                    js_on_load=_client_camera_js(),
+                    apply_default_css=False,
+                    elem_id="client-camera-panel",
+                    container=False,
+                    preserved_by_key=None,
+                )
                 with gr.Row(equal_height=False):
                     with gr.Column(scale=5, min_width=350, elem_classes=["soft-card"]):
-                        gr.HTML(section_head("03", "摄像头实时监控", "接入本机摄像头、RTSP 网络摄像头或本地视频；连续多帧检出烟头自动报警并抓拍"))
+                        gr.HTML(
+                            '<div class="cc-sub" style="margin-bottom:2px;"><b style="color:#16202c;">服务端视频源监控</b> · 接入服务端所在电脑的摄像头、RTSP 网络摄像头或本地视频；连续多帧检出烟头自动报警并抓拍（其他设备若也要用各自摄像头，请用上方「我的摄像头」）</div>'
+                        )
                         with gr.Row():
                             camera_source = gr.Textbox(
                                 value=str(CAMERA_DEFAULT_SOURCE),
@@ -1119,9 +1486,10 @@ def build_demo(info: dict | None = None) -> tuple[gr.Blocks, gr.Theme]:
                             )
                         camera_notify_html = gr.HTML(_notify_html_initial, elem_id="camera-notify")
                         gr.HTML(
-                            '<div class="hint-line"><b>说明：</b>本机摄像头填 <code>0</code>；海康/大华等网络摄像头填 RTSP 地址，'
+                            '<div class="hint-line"><b>说明：</b>这里的「视频源」是<b>服务端所在电脑</b>的摄像头/视频：填 <code>0</code> 是服务端本机摄像头；海康/大华等网络摄像头填 RTSP 地址，'
                             '如 <code>rtsp://user:pass@192.168.1.64:554/Streaming/Channels/101</code>；'
-                            '没有可用摄像头时点「演示视频」载入内置样例；报警抓拍与日志保存在 <code>outputs/camera_events</code>。</div>'
+                            '没有可用摄像头时点「演示视频」载入内置样例；报警抓拍与日志保存在 <code>outputs/camera_events</code>。'
+                            '每台电脑/手机想用<b>自己的摄像头</b>，请用上方「我的摄像头」。</div>'
                         )
                         gr.HTML(
                             f'<div class="cam-live-tip">'

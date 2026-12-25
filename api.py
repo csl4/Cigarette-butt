@@ -2,6 +2,7 @@
 """Flask JSON API：上传图片返回烟头检测结果（含可选标注图 Base64）。"""
 from __future__ import annotations
 
+import base64
 import json
 import time
 import uuid
@@ -271,6 +272,7 @@ def create_api_app() -> Flask:
                     "GET /api/camera/stream": "MJPEG 实时画面流（带检测框与报警角标）",
                     "GET /api/camera/frame": "获取最新一帧带框 JPEG 图片",
                     "GET /api/camera/events": "查看最近报警事件与抓拍图链接",
+                    "POST /api/camera/client-alarm": "浏览器端（各电脑/手机自己的摄像头）报警上报：保存抓拍、记录事件并推送通知（JSON: image/count/max_confidence/cooldown...）",
                     "GET /api/notify/status": "查看报警通知（邮件/短信）渠道配置与发送记录",
                     "POST /api/notify/test": "发送一条测试通知，验证邮件/短信渠道是否可用",
                 },
@@ -337,6 +339,15 @@ def create_api_app() -> Flask:
                     "status": f"{base}/api/camera/status",
                     "events": f"{base}/api/camera/events",
                     "stop": f'curl -X POST {base}/api/camera/stop',
+                },
+                "client_camera_examples": {
+                    "note": "WebUI「我的摄像头」使用访问者自己电脑/手机的摄像头：浏览器定时把画面 POST /api/detect，连续检出后把带框抓拍 POST 到 /api/camera/client-alarm 记录并触发邮件/短信通知",
+                    "client_alarm": (
+                        f'curl -X POST -H "Content-Type: application/json" '
+                        f"-d '{{\"image\":\"data:image/jpeg;base64,...\",\"count\":1,\"max_confidence\":0.88,"
+                        f"\"alarm_frames\":3,\"cooldown\":30,\"conf\":0.25,\"imgsz\":640,\"client\":\"Windows · Chrome\"}}' "
+                        f"{base}/api/camera/client-alarm"
+                    ),
                 },
                 "notify_examples": {
                     "status": f"{base}/api/notify/status",
@@ -574,6 +585,7 @@ def create_api_app() -> Flask:
                         "events": events,
                         "count": len(events),
                         "alarm_count": st["alarm_count"],
+                        "client_alarm_count": st.get("client_alarm_count", 0),
                         "running": st["running"],
                         "state": st["state"],
                     },
@@ -582,6 +594,123 @@ def create_api_app() -> Flask:
         except Exception as exc:
             app.logger.exception("camera events failed: %s", exc)
             return _error(f"获取报警事件失败: {exc}", "INTERNAL_ERROR", 500, _request_id())
+
+    @app.route("/api/camera/client-alarm", methods=["POST"])
+    def camera_client_alarm():
+        """浏览器端摄像头（每台电脑/手机自己的摄像头）报警上报。
+
+        请求 JSON：image（带框抓拍图 data URL 或 base64，必填）、count、max_confidence、
+        alarm_frames、cooldown、conf、imgsz、infer_ms、client（可选描述）。
+        服务端保存抓拍图、写入 events.jsonl 与事件队列（WebUI 事件表/画廊可见），并触发邮件/短信通知；
+        同一来源在 cooldown 秒内重复上报会返回 skipped=true，不重复记录。
+        """
+        rid = _request_id()
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return _error(
+                "请求体需为 JSON 对象：{\"image\": \"data:image/jpeg;base64,...\", \"count\": 1, \"max_confidence\": 0.88}",
+                "INVALID_PARAMETER", 400, rid,
+            )
+        image = body.get("image")
+        if not isinstance(image, str) or not image.strip():
+            return _error("缺少 image 字段（浏览器端带框抓拍图，data URL 或纯 base64）", "MISSING_IMAGE", 400, rid)
+        b64 = image.strip()
+        if b64.startswith("data:") and "," in b64:
+            b64 = b64.split(",", 1)[1]
+        try:
+            raw = base64.b64decode(b64, validate=False)
+            if not raw:
+                raise InvalidImageError("图片内容为空")
+            if len(raw) > 8 * 1024 * 1024:
+                raise InvalidImageError("抓拍图不能超过 8MB")
+            load_image(raw)  # 校验可实际解码为图片
+        except InvalidImageError as exc:
+            return _error(f"image 不是有效的抓拍图: {exc}", "INVALID_IMAGE", 400, rid)
+        except Exception:
+            return _error("image 需为 base64 编码的抓拍图（可带 data:image/jpeg;base64, 前缀）", "INVALID_IMAGE", 400, rid)
+
+        try:
+            count = int(body.get("count", 0))
+            alarm_frames = int(body.get("alarm_frames", CAMERA_ALARM_FRAMES))
+            max_conf = float(body.get("max_confidence", 0.0) or 0.0)
+            cooldown = float(body.get("cooldown", CAMERA_ALARM_COOLDOWN))
+            infer_ms = float(body.get("infer_ms", 0.0) or 0.0)
+        except (TypeError, ValueError) as exc:
+            return _error("参数类型错误：count/alarm_frames 需为整数，max_confidence/cooldown/infer_ms 需为数字", "INVALID_PARAMETER", 400, rid)
+        if count < 0 or count > 1000:
+            return _error("count 需在 0~1000 之间", "INVALID_PARAMETER", 400, rid)
+        if alarm_frames < 1 or alarm_frames > 60:
+            return _error("alarm_frames 需在 1~60 之间", "INVALID_PARAMETER", 400, rid)
+        if not (0.0 < max_conf <= 1.0):
+            return _error("max_confidence 需在 0~1 之间（检出置信度上限）", "INVALID_PARAMETER", 400, rid)
+        if not (0.0 <= cooldown <= 3600.0):
+            return _error("cooldown 需在 0~3600 秒之间", "INVALID_PARAMETER", 400, rid)
+        if not (0.0 <= infer_ms <= 60000.0):
+            return _error("infer_ms 需在 0~60000 之间", "INVALID_PARAMETER", 400, rid)
+
+        conf = body.get("conf")
+        imgsz = body.get("imgsz")
+        conf_f: float | None = None
+        imgsz_i: int | None = None
+        if conf is not None:
+            try:
+                conf_f = float(conf)
+            except (TypeError, ValueError):
+                return _error("conf 需为 0~1 之间的数字", "INVALID_PARAMETER", 400, rid)
+            if not (0.0 < conf_f <= 1.0):
+                return _error("conf 需在 0~1 之间", "INVALID_PARAMETER", 400, rid)
+        if imgsz is not None:
+            try:
+                imgsz_i = int(imgsz)
+            except (TypeError, ValueError):
+                return _error("imgsz 需为 320~1280 之间的整数", "INVALID_PARAMETER", 400, rid)
+            if not (320 <= imgsz_i <= 1280):
+                return _error("imgsz 需在 320~1280 之间", "INVALID_PARAMETER", 400, rid)
+
+        fwd = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        client_ip = fwd or request.remote_addr or "未知地址"
+        client = str(body.get("client") or "").strip()[:120]
+        source_label = f"浏览器摄像头 · {client_ip}"
+        try:
+            res = get_camera().record_client_alarm(
+                raw, count=count, max_conf=max_conf, infer_ms=infer_ms,
+                source_label=source_label, alarm_frames=alarm_frames, cooldown=cooldown,
+                client=client, conf=conf_f, imgsz=imgsz_i,
+            )
+        except CameraParameterError as exc:
+            return _error(str(exc), "INVALID_IMAGE", 400, rid)
+        except Exception as exc:
+            app.logger.exception("client alarm failed: %s", exc)
+            return _error(f"记录客户端摄像头报警失败: {exc}", "INTERNAL_ERROR", 500, rid)
+
+        if not res.get("recorded"):
+            return jsonify(
+                {
+                    "success": True,
+                    "request_id": rid,
+                    "timestamp": _now_iso(),
+                    "message": f"报警冷却中，{res.get('retry_after', 0)} 秒内不重复记录",
+                    "data": {
+                        "recorded": False,
+                        "skipped": True,
+                        "reason": res.get("reason", "cooldown"),
+                        "retry_after": res.get("retry_after", 0),
+                    },
+                }
+            )
+        ev = dict(res["event"])
+        data: dict = {"recorded": True, "skipped": False, "event": ev}
+        if ev.get("snapshot"):
+            data["snapshot_url"] = url_for("serve_output", filename=ev["snapshot"], _external=True)
+        return jsonify(
+            {
+                "success": True,
+                "request_id": rid,
+                "timestamp": _now_iso(),
+                "message": "浏览器端摄像头报警已记录并触发通知",
+                "data": data,
+            }
+        )
 
     @app.route("/api/camera/frame", methods=["GET"])
     def camera_frame():

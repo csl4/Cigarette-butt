@@ -17,11 +17,11 @@
 | 外部真实数据指标（微调 vs 基线） | 外部 val 460 张：mAP@50 **0.324 → 0.751**、mAP@50-95 **0.191 → 0.484**、Recall **0.337 → 0.654**；外部 test 194 张：mAP@50 **0.305 → 0.704**、mAP@50-95 **0.165 → 0.460**、Recall **0.315 → 0.631** |
 | 模型权重 | `models/best.pt`（5.23 MB，当前部署 = 微调权重）；另存 `models/best_finetune.pt` 与基线 `models/best_baseline.pt` |
 | 真实场景测试 | `real_test` 10 张中 10 张检出烟头，共检出 **34 个**（基线 28 个；密集图 0004 7 个、0006 7 个、0009 8 个），无标注仅定性 |
-| 摄像头实时监控 | 本机摄像头 / RTSP / 本地视频；推理尺寸 `imgsz` 可选（默认 640）；本地视频按原帧率节流回放；连续 3 帧报警 + 冷却去抖抓拍；MJPEG 实时流；演示视频 `assets/camera_demo.mp4`（6 场景 960×540@12fps 推近） |
+| 摄像头实时监控 | 两条路线：①「我的摄像头」——**每台电脑 / 手机用各自的摄像头**（浏览器 `getUserMedia` 采集 → 同机 API 逐帧检测 → 连续多帧报警并上报服务器抓拍与通知）；②服务端视频源——本机摄像头 / RTSP / 本地视频；推理尺寸 `imgsz` 可选（默认 640）；本地视频按原帧率节流回放；连续 3 帧报警 + 冷却去抖抓拍；MJPEG 实时流；演示视频 `assets/camera_demo.mp4`（6 场景 960×540@12fps 推近） |
 | 报警通知（邮件/短信） | 报警后自动推送：邮件走 SMTP（HTML 正文 + 抓拍附件）、短信支持阿里云 / Twilio / 通用 Webhook（可接任意网关/企业微信/钉钉）；异步队列不阻塞监控；通知冷却、最少检出数可配；WebUI 面板展示渠道状态并可一键发测试通知；`dry_run` 演练模式写预览文件 |
 | Flask JSON API | 默认监听 `0.0.0.0:5000`（本机 `http://127.0.0.1:5000`，局域网 `http://<本机IP>:5000`）：健康检查、模型信息、multipart / base64 / 批量检测、带框图片 Base64 与落盘 URL、摄像头接口、通知状态与测试接口 |
 | Gradio WebUI | 默认监听 `0.0.0.0:7860`（本机 `http://127.0.0.1:7860`，局域网 `http://<本机IP>:7860`）：单图检测、批量检测（画廊 + 汇总表 + JSON 报告下载）、摄像头监控（含通知面板）、模型指标与 API 文档 |
-| 自动化测试 | Flask `test_client` 11 个接口用例 + 摄像头 9 个用例 + 报警通知 14 个用例（共 34 个）全部通过；Playwright + Edge 无头浏览器验证 WebUI 单图、批量、模型页、摄像头页（含通知面板与测试通知）均可用 |
+| 自动化测试 | Flask `test_client` 11 个接口用例 + 摄像头 9 个用例 + 报警通知 14 个用例 + 浏览器端摄像头（`/api/camera/client-alarm` 与面板标记）9 个用例（共 43 个）全部通过；Playwright + Edge 无头浏览器验证 WebUI 单图、批量、模型页、摄像头页（含通知面板与测试通知）、「我的摄像头」面板（虚拟摄像头采集 → 检出 → 报警上报 → 停止）均可用 |
 
 > 详细业务流程、每个代码文件的职责与调用关系见 **[`docs/业务流程与代码说明.md`](docs/业务流程与代码说明.md)**。
 
@@ -87,8 +87,10 @@
 │   ├── test_api.py                # 11 个 Flask 接口自动化用例
 │   ├── test_camera.py             # 9 个摄像头模块与接口用例（视频源仿真 + 报警通知钩子）
 │   ├── test_notify.py             # 14 个报警通知用例（邮件/短信发送、节流、演练、通知接口）
+│   ├── test_client_camera.py      # 9 个浏览器端摄像头用例（client-alarm 记录/冷却/校验、面板标记）
 │   ├── webui_smoke.py             # Playwright WebUI 冒烟测试（单图/批量/模型页）
-│   └── webui_camera_smoke.py      # 摄像头监控 Tab 浏览器冒烟测试
+│   ├── webui_camera_smoke.py      # 摄像头监控 Tab 浏览器冒烟测试
+│   └── webui_client_camera_smoke.py # 「我的摄像头」面板浏览器冒烟（虚拟摄像头播放烟头样例）
 └── README.md
 ```
 
@@ -193,6 +195,15 @@ python make_demo_video.py                # 由 real_test 真实照片生成 960x
 ```
 
 ### 4.4 摄像头实时监控快速体验
+
+**路线 A：多台电脑 / 手机各用「自己的摄像头」（我的摄像头）**
+
+服务器只跑模型，每台设备用访问者本机的摄像头：浏览器打开 `http://<服务器地址>:7860` →「摄像头监控」Tab 顶部「我的摄像头」→ 点「开启我的摄像头」→ 浏览器请求摄像头权限，前端每约 200ms 截一帧 `POST` 到同机 API `/api/detect` → 回传带框画面、当前检出数、置信度与连续检出帧；连续 `连续报警帧数`（默认 3 帧）检出即页面报警，并把带框抓拍 `POST /api/camera/client-alarm` 到服务器：保存到 `outputs/camera_events/`、写入事件表与抓拍画廊、按 `cooldown` 去抖后推送邮件 / 短信通知。每台设备互不影响（服务端按客户端 IP 各自冷却）。
+
+- 浏览器只允许 **`localhost` 或 HTTPS** 页面直接开摄像头。若用 `http://<本机IP>:7860` 访问并提示无法调用摄像头：在**那台设备**的 Chrome 地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`（Edge 为 `edge://flags/`），把页面地址（如 `http://192.168.15.140:7860`，面板底部会显示当前地址）填入并选 Enabled 后重启浏览器；手机等不便改设置的设备直接用「手机拍照检测」（调用系统相机拍照，同样走检测 + 报警上报）。
+- 面板可调：置信度 conf、推理尺寸 imgsz（512/640/800）、连续报警帧数、报警冷却（秒）、检测间隔（毫秒）。
+
+**路线 B：服务端接视频源（本机摄像头 / RTSP / 本地视频）**
 
 **WebUI（推荐）**：启动服务 → 浏览器打开 `http://127.0.0.1:7860` → 切到「摄像头监控」Tab：
 
@@ -408,7 +419,8 @@ E:\582104430\计算机视觉\04-代码\02_目标检测\02_Demo-X-AnyLabeling\X-A
 | GET | `/api/camera/status` | 监控状态：state、running、connected、fps、已处理帧、累计检出、报警次数、最近事件 |
 | GET | `/api/camera/stream` | MJPEG 实时流（`multipart/x-mixed-replace`，带检测框与 `LIVE/ALARM` 状态条） |
 | GET | `/api/camera/frame` | 最新一帧带框 JPEG（未出帧时返回占位图；未启动返回 409） |
-| GET | `/api/camera/events` | 最近报警事件列表（`limit` 默认 20，含抓拍图 `snapshot_url`） |
+| GET | `/api/camera/events` | 最近报警事件列表（`limit` 默认 20，含抓拍图 `snapshot_url`；含服务端监控报警与浏览器端上报的 `client_browser` 报警） |
+| POST | `/api/camera/client-alarm` | 浏览器端（各设备自己的摄像头）报警上报：JSON `image`（带框抓拍 data URL/base64）、`count`、`max_confidence`、`alarm_frames`、`cooldown`、`conf`、`imgsz`、`infer_ms`、`client`；保存抓拍、写事件并触发通知，同一来源冷却期内返回 `skipped=true` |
 | GET | `/api/notify/status` | 报警通知渠道是否就绪、冷却参数、统计与最近发送记录（不含任何密码/密钥） |
 | POST | `/api/notify/test` | 发送测试通知验证渠道；可传 `{"channels": ["email"]}` 或 `["sms"]`，不传则测所有就绪渠道 |
 | GET | `/outputs/<filename>` | 访问 `save=1` 时保存的带框图片，以及 `camera_events/` 报警抓拍 |
@@ -494,6 +506,17 @@ curl "http://127.0.0.1:5000/api/camera/events?limit=5"
 curl -X POST "http://127.0.0.1:5000/api/camera/stop"
 ```
 
+**浏览器端摄像头报警上报（`/api/camera/client-alarm`）**：WebUI「我的摄像头」面板在浏览器端连续多帧检出烟头后，把带框抓拍图 POST 到该接口，服务端按客户端 IP 归属来源（`source = 浏览器摄像头 · <IP>`，`source_type = client_browser`），保存到 `outputs/camera_events/`、写入 `events.jsonl` 并进入事件队列（WebUI 事件表与 `/api/camera/events` 可见），随后按 `cooldown` 去抖推送邮件 / 短信。`client_alarm_count` 在 `/api/camera/status` 与 `/api/camera/events` 中单独计数，与视频源报警 `alarm_count` 互不混淆。
+
+```bash
+# 模拟浏览器端上报一次报警（image 可为纯 base64 或 data:image/jpeg;base64,...）
+curl -X POST "http://127.0.0.1:5000/api/camera/client-alarm" \
+  -H "Content-Type: application/json" \
+  -d '{"image":"data:image/jpeg;base64,...","count":2,"max_confidence":0.87,"alarm_frames":3,"cooldown":30,"conf":0.25,"imgsz":640,"client":"Windows · Edge"}'
+```
+
+参数校验：`count` 0–1000、`alarm_frames` 1–60、`max_confidence` 0–1（>0）、`cooldown` 0–3600 秒、`conf` 0–1、`imgsz` 320–1280、`infer_ms` 0–60000；缺 `image` 返回 `MISSING_IMAGE`，非有效图片返回 `INVALID_IMAGE`（且不占用冷却名额），其余越界返回 `INVALID_PARAMETER`。
+
 报警规则：连续 `alarm_frames` 帧（默认 3，范围 1–60）检出烟头即触发报警；同一轮报警受 `cooldown` 秒（默认 10）去抖，避免刷屏。每次报警保存 `outputs/camera_events/alarm_YYYYMMDD_HHMMSS_mmm.jpg` 并追加一行 `events.jsonl`。RTSP 密码在状态与事件中自动脱敏为 `***`；网络流断线后每 2 秒自动重连，本机摄像头默认使用 DirectShow。
 
 **推理尺寸与回放节流**：
@@ -566,7 +589,7 @@ curl -X POST "http://127.0.0.1:5000/api/camera/stop"
 |---|---|
 | 单图检测 | 上传/拖拽/粘贴图片；调整 conf（0.05–0.95）与 iou；6 张 real_test 真实样例一键加载；输出红/绿预警卡、5 项元信息、带框结果图、检测明细表、完整 JSON；图片加载、滑杆松手、按钮点击自动触发检测 |
 | 批量检测 | 多选图片（界面最多 24 张）；输出汇总卡片、4 列带框预览画廊、逐图汇总表、可下载的 `batch_report_*.json` |
-| 摄像头监控 | 接入本机摄像头（0、1…）、RTSP/HTTP 网络流或本地视频；「载入演示视频」一键填入 `assets/camera_demo.mp4`；可调置信度阈值与推理尺寸 `imgsz`（512/640/800，默认 640）；实时画面叠加检测框和 FPS/LIVE/ALARM 状态条；连续多帧检出触发红色报警卡并自动抓拍；右侧显示报警事件表与最近抓拍画廊；左侧「报警通知」面板显示邮件/短信渠道状态与最近发送结果，可点「发送测试通知」验证渠道；0.25 秒轮询仅在画面/状态/通知变化时推送更新 |
+| 摄像头监控 | 顶部「我的摄像头」面板：**每台电脑 / 手机用访问者自己的摄像头**（浏览器 `getUserMedia` 采集，逐帧送 `/api/detect`，连续多帧报警并上报 `/api/camera/client-alarm`；可调 conf / imgsz / 连续帧数 / 冷却 / 间隔；另有「手机拍照检测」兜底）；下方「服务端视频源监控」接入本机摄像头（0、1…）、RTSP/HTTP 网络流或本地视频；「载入演示视频」一键填入 `assets/camera_demo.mp4`；可调置信度阈值与推理尺寸 `imgsz`（512/640/800，默认 640）；实时画面叠加检测框和 FPS/LIVE/ALARM 状态条；连续多帧检出触发红色报警卡并自动抓拍；右侧显示报警事件表（含浏览器端上报事件）与最近抓拍画廊；左侧「报警通知」面板显示邮件/短信渠道状态与最近发送结果，可点「发送测试通知」验证渠道；0.25 秒轮询仅在画面/状态/通知变化时推送更新 |
 | 模型与 API | 指标卡（mAP@50、mAP@50-95、Precision、Recall、mAP@75、单图推理）、分类别指标、训练配置、训练曲线、PR 曲线、混淆矩阵、real_test 总览、Flask 接口文档与调用示例（含摄像头接口） |
 
 WebUI 截图与真实场景预测图见 `docs/images/`（摄像头页见 `docs/images/webui_camera.png`）。界面采用本地字体与内联 CSS，不依赖外网资源。
@@ -600,6 +623,7 @@ OK
 - **真实本机摄像头**：`source=0` 在 Windows DirectShow 下成功打开并持续取帧（640×480，带框 JPEG 正常生成，MJPEG 流正常输出），但测试机当前画面平均亮度仅 15/16（接近纯黑，疑似镜头遮挡/隐私滑块关闭），因此未检出烟头；这属于硬件画面问题，管线本身正常。
 - **演示视频联调（重制后）**：`assets/camera_demo.mp4`（960×540@12fps、156 帧、6 场景推近）在 `imgsz=640`、`conf=0.25` 下实测：按源帧率节流后帧率 **11.3–12.1 FPS**（与视频 12fps 吻合），每次演示帧均检出烟头，单帧推理 27–54 ms，连续 3 帧命中触发报警，`alarm_active=true`，报警抓拍自动落盘 `outputs/camera_events/alarm_*.jpg` 并出现在 WebUI 事件表与画廊；`/api/camera/stream` 输出合法 `multipart/x-mixed-replace` 帧（JPEG SOI 校验通过），`/api/camera/status` 回显 `imgsz=640`。
 - **浏览器冒烟**：`python tests/webui_camera_smoke.py`（Playwright + Edge 无头）→ 载入演示视频 → 开始监控 → 红色报警卡“检测到烟头 · 正在报警”（画面 2 个烟头，连续 8 帧命中/阈值 3 帧）、实时带框画面、报警事件表与抓拍画廊全部出现 → 停止监控恢复“监控已停止”，控制台无 error。截图：`docs/images/webui_camera.png`。
+- **「我的摄像头」面板（每台设备各自用自己摄像头）**：`python -m unittest tests.test_client_camera -v` → **9 个用例全部通过**（client-alarm 正常记录并保存抓拍/触发通知、同来源冷却 `skipped=true`、不同 IP 互不阻塞、参数与图片校验、无效图片不占冷却、面板 HTML/JS 标记与接口地址）；`python tests/webui_client_camera_smoke.py`（Edge 虚拟摄像头播放样例图合成 Y4M）→ 点「开启我的摄像头」后徽标“运行中 · 1280×720”，11 帧 / 4.8 FPS 时检出 2 个、置信度 87.6%、连续帧报警 1 次，服务端 `/api/camera/events` 收到 `source_type=client_browser`、`source=浏览器摄像头 · 127.0.0.1`、抓拍 JPEG 可访问、`client_alarm_count=1`；点「停止」恢复“已停止”，控制台无 error。截图：`docs/images/webui_client_camera.png`。
 
 ### 9.4 外部数据微调验证记录
 
@@ -709,7 +733,7 @@ WebUI 滑块或 API 的 `conf`/`iou`；默认 0.25/0.45。追求少误报调高 
 原 `03_yolov5-master` 代码保持未改动；本项目选择 YOLO26 并在其基础上实现训练与部署。若要对照，可按同样数据 yaml 在 v5 目录训练后替换 `models/best.pt`，但需同步调整 `detector.py` 的推理兼容性。
 
 **Q6：摄像头怎么接？本机摄像头打开但画面是黑的怎么办？**  
-WebUI「摄像头监控」Tab 视频源填 `0`（或 `1`、`2`…）即可用本机摄像头；网络摄像头填厂商 RTSP 地址（海康常见 `rtsp://用户名:密码@IP:554/Streaming/Channels/101`，大华 `rtsp://用户名:密码@IP:554/cam/realmonitor?channel=1&subtype=0`），视频文件直接填路径；无摄像头时点「载入演示视频」使用 `assets/camera_demo.mp4`。若本机摄像头能打开但帧全黑（亮度均值接近 15/16），通常是镜头被物理遮挡、笔记本隐私滑块关闭或 Windows 相机隐私权限未允许桌面应用访问，打开遮挡/权限后重试即可，也可用 RTSP 或视频文件验证检测与报警链路。
+每台电脑 / 手机想用**自己的摄像头**：WebUI「摄像头监控」Tab 顶部「我的摄像头」→「开启我的摄像头」即可（浏览器采集，服务器只做检测，见 4.4 路线 A）。若要让**服务器**去接摄像头：下方「服务端视频源监控」视频源填 `0`（或 `1`、`2`…）即可用本机摄像头；网络摄像头填厂商 RTSP 地址（海康常见 `rtsp://用户名:密码@IP:554/Streaming/Channels/101`，大华 `rtsp://用户名:密码@IP:554/cam/realmonitor?channel=1&subtype=0`），视频文件直接填路径；无摄像头时点「载入演示视频」使用 `assets/camera_demo.mp4`。若本机摄像头能打开但帧全黑（亮度均值接近 15/16），通常是镜头被物理遮挡、笔记本隐私滑块关闭或 Windows 相机隐私权限未允许桌面应用访问，打开遮挡/权限后重试即可，也可用 RTSP 或视频文件验证检测与报警链路。
 
 **Q7：实时画面在 WebUI 里只有约 4fps，正常吗？**  
 正常。WebUI 为兼容 `webui` 单独启动模式，采用 0.25 秒轮询预览；后台处理速度取决于视频源：本机摄像头/RTSP 来一帧处理一帧（`imgsz=640` 时每帧约 20–40 ms + 画框编码，约 15–20 FPS），本地视频文件则按自身帧率回放（演示视频 12fps 即约 12 FPS），报警判定和抓拍不受影响。需要 15fps 流畅画面或对接第三方大屏时，使用 `all`/`api` 模式并访问 `http://127.0.0.1:5000/api/camera/stream`（MJPEG 流），可直接放进 `<img>` 或 VLC/浏览器。
@@ -726,6 +750,13 @@ WebUI「摄像头监控」Tab 视频源填 `0`（或 `1`、`2`…）即可用本
 **Q10：报警后怎么发邮件/短信？没收到怎么排查？**  
 编辑项目根目录 `notify_config.json`：邮件填 `email.smtp_host/username/password（SMTP 授权码）/from/to` 并把 `email.enabled` 设为 `true`；短信填 `sms.provider`（`aliyun` / `twilio` / `webhook`）对应参数与 `sms.to`，把 `sms.enabled` 设为 `true`，改完**重启服务**。排查顺序：① WebUI「摄像头监控」页的「报警通知」面板看渠道状态是否显示“配置不完整：缺少 …”，点「发送测试通知」看具体报错（同 `POST /api/notify/test`）；② 看 `outputs/notifications/history.jsonl` 或 `GET /api/notify/status` 的 `last/recent` 里的失败原因（常见：QQ 邮箱没开 SMTP 或用了登录密码而非授权码、阿里云短信模板/签名未审核、`cooldown` 还没过）；③ 还没有真实账号时先把 `dry_run` 设为 `true`，看 `outputs/notifications/preview/` 是否生成 `.eml`/`.json`；④ 确认报警本身已触发（状态卡显示“检测到烟头”、`alarm_count > 0`），且 `notify_config.json` 的 `enabled` 为 `true`、`count >= min_count`。
 
+**Q11：其他电脑 / 手机打开 WebUI 后，点「开启我的摄像头」提示无法调用摄像头或权限被拒？**  
+浏览器规定只有 `localhost` 或 HTTPS 页面才能直接用 `getUserMedia` 开摄像头，通过 `http://<本机IP>:7860` 打开会被浏览器禁止：
+1. 电脑端（Chrome）：在**那台电脑**地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`，把 WebUI 面板底部显示的当前页面地址（如 `http://192.168.15.140:7860`）填入并选 Enabled，重启浏览器后再点「开启我的摄像头」；Edge 用 `edge://flags/` 做同样设置。
+2. 手机端不想改 flags：点「手机拍照检测」，调用系统相机拍一张后自动上传检测，检出同样会报警并上报服务器（保存抓拍 + 邮件 / 短信通知）。
+3. 浏览器弹出摄像头权限提示时点「允许」；若之前点过拒绝，在地址栏左侧站点设置里把摄像头重新改为允许。
+4. 不要用 `file://` 打开页面，也不要通过未放行的端口访问；确保该设备能访问 `http://<本机IP>:7860` 且同机 `5000` API 正常（面板的检测请求发往同主机的 5000 端口，启动方式 `python app.py`）。
+
 ---
 
 ## 十二、交付物清单
@@ -738,6 +769,7 @@ WebUI「摄像头监控」Tab 视频源填 `0`（或 `1`、`2`…）即可用本
 - 训练/验证证据：`runs/train/cig_butt_yolo26n/`、`runs/finetune/cig_butt_yolo26n_ft/`、`runs/val/cig_butt_yolo26n/`、`runs/val/cig_butt_yolo26n_ft/`
 - 可视化与截图：`docs/images/`（当前部署权重曲线与 UI 截图）、`docs/images/baseline/`（基线曲线与 real_test 总览）、`docs/predictions/`
 - 文档：`README.md`、`docs/业务流程与代码说明.md`
+- 自动化测试：`tests/test_api.py`、`tests/test_camera.py`、`tests/test_notify.py`、`tests/test_client_camera.py`（共 43 个用例）；浏览器冒烟 `tests/webui_smoke.py`、`tests/webui_camera_smoke.py`、`tests/webui_client_camera_smoke.py`
 - 一键启动：`start_all.bat`（Flask 5000 + Gradio 7860）
 - 局域网访问：默认监听 `0.0.0.0`（直接 `python app.py`，启动日志打印自动探测的局域网地址；WebUI/API 页面地址自动显示局域网 IP）；仅本机访问加 `--api-host 127.0.0.1 --webui-host 127.0.0.1`
 - 轻量代码包：`dist/烟头智能检测系统_code.zip`（代码 + 权重 + 文档，不含重复的 264MB 图片副本，可用 `prepare_dataset.py --fresh` 重建数据）
