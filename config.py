@@ -1,0 +1,73 @@
+# -*- coding: utf-8 -*-
+"""项目全局配置：数据集、模型权重、训练与部署端口。"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+
+# ---------------------------------------------------------------------------
+# 数据与代码来源（按实验环境默认值，可用环境变量覆盖）
+# ---------------------------------------------------------------------------
+DEFAULT_DATASET_ROOT = Path(
+    r"E:\582104430\计算机视觉\05-拓展\项目实战\参考数据集\烟头检测数据集"
+)
+DEFAULT_YOLO26_REPO = Path(r"E:\582104430\计算机视觉\04-代码\02_目标检测\04_yolo26-master")
+
+DATASET_ROOT = Path(os.getenv("CIG_BUTT_DATASET_ROOT", str(DEFAULT_DATASET_ROOT)))
+YOLO26_REPO = Path(os.getenv("YOLO26_REPO", str(DEFAULT_YOLO26_REPO)))
+
+PROCESSED_DATASET_DIR = PROJECT_ROOT / "dataset"
+DATA_YAML = PROCESSED_DATASET_DIR / "cig_butt.yaml"
+
+# ---------------------------------------------------------------------------
+# 模型与推理
+# ---------------------------------------------------------------------------
+MODEL_PATH = Path(os.getenv("MODEL_PATH", str(PROJECT_ROOT / "models" / "best.pt")))
+MODEL_NAME = "YOLO26n"
+CLASS_NAMES = {0: "cig_butt"}
+CLASS_NAMES_CN = {0: "烟头"}
+DEFAULT_CONF = 0.25
+DEFAULT_IOU = 0.45
+DEFAULT_IMGSZ = 512
+DEFAULT_DEVICE = os.getenv("YOLO_DEVICE", "auto")  # auto / cuda:0 / cpu
+
+# 标注/检测框统一配色（BGR 与十六进制，危险目标用红色）
+BOX_COLOR_BGR = (46, 46, 230)
+BOX_COLOR_HEX = "#E62E2E"
+
+# ---------------------------------------------------------------------------
+# 服务端口
+# ---------------------------------------------------------------------------
+API_HOST = os.getenv("API_HOST", "127.0.0.1")
+API_PORT = int(os.getenv("API_PORT", "5000"))
+WEBUI_HOST = os.getenv("WEBUI_HOST", "127.0.0.1")
+WEBUI_PORT = int(os.getenv("WEBUI_PORT", "7860"))
+
+OUTPUT_DIR = PROJECT_ROOT / "outputs"
+SAMPLES_DIR = PROJECT_ROOT / "assets" / "samples"
+MODEL_INFO_FILE = PROJECT_ROOT / "models" / "model_info.json"
+
+# ---------------------------------------------------------------------------
+# 摄像头 / 视频流实时监控
+# ---------------------------------------------------------------------------
+# 视频源：0/1 表示本机摄像头编号；也可填 rtsp://...、rtmp://...、http://...（MJPEG）
+# 或本地视频文件路径（如 D:\demo.mp4）
+CAMERA_DEFAULT_SOURCE = os.getenv("CAMERA_SOURCE", "0")
+CAMERA_DEFAULT_CONF = float(os.getenv("CAMERA_CONF", str(DEFAULT_CONF)))
+CAMERA_IMGSZ = int(os.getenv("CAMERA_IMGSZ", "640"))  # 摄像头/视频流推理输入尺寸（小目标在 640 下更清晰）
+CAMERA_ALARM_FRAMES = int(os.getenv("CAMERA_ALARM_FRAMES", "3"))          # 连续多少帧检出后报警
+CAMERA_ALARM_COOLDOWN = float(os.getenv("CAMERA_ALARM_COOLDOWN", "10"))   # 报警最短间隔（秒）
+CAMERA_RECONNECT_DELAY = float(os.getenv("CAMERA_RECONNECT_DELAY", "2.0"))  # 断线重连间隔（秒）
+CAMERA_JPEG_QUALITY = int(os.getenv("CAMERA_JPEG_QUALITY", "88"))
+CAMERA_EVENT_DIR = OUTPUT_DIR / "camera_events"
+CAMERA_DEMO_VIDEO = PROJECT_ROOT / "assets" / "camera_demo.mp4"  # 无摄像头时的一键演示视频
+
+# ---------------------------------------------------------------------------
+# 报警通知（邮件 / 短信）
+# ---------------------------------------------------------------------------
+# 配置文件默认读取项目根目录 notify_config.json（可从 notify_config.example.json 复制），
+# 也可用环境变量覆盖（NOTIFY_ENABLED、SMTP_HOST、SMS_PROVIDER 等，详见 notify.py）。
+NOTIFY_CONFIG_FILE = Path(os.getenv("NOTIFY_CONFIG_FILE", str(PROJECT_ROOT / "notify_config.json")))
+NOTIFY_SAMPLE_CONFIG_FILE = PROJECT_ROOT / "notify_config.example.json"

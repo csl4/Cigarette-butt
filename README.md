@@ -1,0 +1,727 @@
+# 烟头智能检测系统
+
+**YOLO26n 目标检测 · Flask JSON API · Gradio WebUI**  
+公共场所违规吸烟与火灾隐患巡查的烟头识别子项目：上传一张现场图片，自动定位烟头、统计数量、输出置信度与结构化 JSON，并给出红/绿预警。
+
+> **仓库说明（最小可执行版）**：本仓库仅保留部署运行、演示与测试所需的最小文件集，可直接按下文启动 API / WebUI 并运行自动化测试。为保证仓库轻量：`models/` 只随包提供部署权重 `models/best.pt` 与 `models/model_info.json`（基线等其他权重未上传）；`dataset/` 只带 `dataset/images/test` 的 10 张示例图（训练/验证图片与标签未上传）；`dataset_external/`、`runs/`、`outputs/`、`dist/` 等数据与运行产物均未上传。训练、评估与微调脚本已保留，复现时请按正文说明自行准备数据；报警通知的真实配置 `notify_config.json` 含邮箱授权码，不入库，请从 `notify_config.example.json` 复制后填写。
+
+![WebUI 首页](docs/images/webui_home.png)
+
+---
+
+## 一、项目成果速览
+
+| 维度 | 结果 |
+|---|---|
+| 数据标注 | 原始数据集自带 COCO 标注，转为 YOLO：`train` 2000 张 / 2000 框、`val` 200 张 / 200 框、`real_test` 10 张无标注；单类别 `cig_butt`（烟头）。另接入 3 个公开真实数据集（TACO、Kaggle eyadamin、Kaggle lorinc，dHash 去重后 2632 张）用于微调，原始数据未改动 |
+| 模型 | **YOLO26n**，复用 `E:\582104430\计算机视觉\04-代码\02_目标检测\04_yolo26-master` 原代码与 `yolo26n.pt` 预训练权重；原始 512×512 训练 35 轮得到基线，再用外部真实数据以 640 输入微调 18 轮 |
+| 验证集指标（原始 val 200 张，当前部署权重） | Precision **99.34%** · Recall **100.00%** · mAP@50 **99.99%** · mAP@75 **99.99%** · mAP@50-95 **92.54%**（基线权重为 99.89% / 100.00% / 100.00% / 100.00% / 94.14%） |
+| 外部真实数据指标（微调 vs 基线） | 外部 val 460 张：mAP@50 **0.324 → 0.751**、mAP@50-95 **0.191 → 0.484**、Recall **0.337 → 0.654**；外部 test 194 张：mAP@50 **0.305 → 0.704**、mAP@50-95 **0.165 → 0.460**、Recall **0.315 → 0.631** |
+| 模型权重 | `models/best.pt`（5.23 MB，当前部署 = 微调权重）；另存 `models/best_finetune.pt` 与基线 `models/best_baseline.pt` |
+| 真实场景测试 | `real_test` 10 张中 10 张检出烟头，共检出 **34 个**（基线 28 个；密集图 0004 7 个、0006 7 个、0009 8 个），无标注仅定性 |
+| 摄像头实时监控 | 本机摄像头 / RTSP / 本地视频；推理尺寸 `imgsz` 可选（默认 640）；本地视频按原帧率节流回放；连续 3 帧报警 + 冷却去抖抓拍；MJPEG 实时流；演示视频 `assets/camera_demo.mp4`（6 场景 960×540@12fps 推近） |
+| 报警通知（邮件/短信） | 报警后自动推送：邮件走 SMTP（HTML 正文 + 抓拍附件）、短信支持阿里云 / Twilio / 通用 Webhook（可接任意网关/企业微信/钉钉）；异步队列不阻塞监控；通知冷却、最少检出数可配；WebUI 面板展示渠道状态并可一键发测试通知；`dry_run` 演练模式写预览文件 |
+| Flask JSON API | `http://127.0.0.1:5000`：健康检查、模型信息、multipart / base64 / 批量检测、带框图片 Base64 与落盘 URL、摄像头接口、通知状态与测试接口 |
+| Gradio WebUI | `http://127.0.0.1:7860`：单图检测、批量检测（画廊 + 汇总表 + JSON 报告下载）、摄像头监控（含通知面板）、模型指标与 API 文档 |
+| 自动化测试 | Flask `test_client` 11 个接口用例 + 摄像头 9 个用例 + 报警通知 14 个用例（共 34 个）全部通过；Playwright + Edge 无头浏览器验证 WebUI 单图、批量、模型页、摄像头页（含通知面板与测试通知）均可用 |
+
+> 详细业务流程、每个代码文件的职责与调用关系见 **[`docs/业务流程与代码说明.md`](docs/业务流程与代码说明.md)**。
+
+---
+
+## 二、界面预览
+
+| 单图检测（真实样例，检出 2 个烟头） | 模型指标与训练可视化 |
+|---|---|
+| ![单图检测](docs/images/webui_single.png) | ![模型与 API](docs/images/webui_model.png) |
+
+---
+
+## 三、项目结构
+
+```text
+烟头智能检测系统/
+├── app.py                         # 统一启动器：all / api / webui 三种模式
+├── config.py                      # 路径、阈值、端口等全局配置
+├── detector.py                    # 推理核心：加载、推理、结构化、画框、base64
+├── camera.py                      # 摄像头/RTSP/视频流实时检测：取帧、报警抓拍、MJPEG
+├── notify.py                      # 报警通知：SMTP 邮件 / 阿里云短信 / Twilio / Webhook，异步队列 + 节流 + 记录
+├── notify_config.example.json     # 报警通知配置模板（复制为 notify_config.json 后填写）
+├── notify_config.json             # 报警通知实际配置（默认渠道关闭，按需填写后重启生效）
+├── api.py                         # Flask JSON API（含摄像头与通知接口，Waitress 托管）
+├── webui.py                       # Gradio 6 WebUI（单图/批量/摄像头监控/模型与 API）
+├── prepare_dataset.py             # COCO → YOLO 转换、统计、标注检查图
+├── train.py                       # YOLO26 训练入口（复用原仓库代码）
+├── evaluate.py                    # 验证集评估、指标落盘、复制曲线图
+├── predict_demo.py                # real_test 定性推理、总览图与 JSON
+├── prepare_finetune_data.py       # 外部真实数据集清洗：dHash 同源去重、COCO/多边形→AABB、大图切块，生成 dataset_external/
+├── finetune.py                    # 在 models/best.pt 上做外部数据微调，导出 models/best_finetune.pt
+├── evaluate_finetune.py           # 微调前后对比评估（原始 val@512/640 + 外部 val/test），写 models/finetune_eval.json
+├── make_demo_video.py             # 用 real_test 真实照片生成平滑推近的摄像头演示视频
+├── start_all.bat / start_api.bat / start_webui.bat
+├── requirements.txt
+├── dataset/                       # 转换后的数据（264MB 左右）
+│   ├── cig_butt.yaml
+│   ├── statistics.json
+│   ├── images/{train,val,test}    # 2000 / 200 / 10
+│   └── labels/{train,val}         # YOLO 标签 2000 / 200
+├── dataset_external/              # 外部真实数据（382MB，仅微调用，不影响原始 val）
+│   ├── external.yaml / SOURCES.md / manifest.csv / summary.json
+│   └── images|labels/{train,val,test}   # 1978 / 460 / 194（TACO、Kaggle eyadamin、Kaggle lorinc）
+├── models/
+│   ├── best.pt                    # 最终部署权重（= 微调权重）
+│   ├── best_finetune.pt           # 外部数据微调权重（与 best.pt 相同）
+│   ├── best_baseline.pt           # 原始训练基线权重（存档，可随时回退）
+│   ├── finetune_eval.json         # 微调前后对比指标
+│   └── model_info.json            # 当前部署权重的验证指标 + 训练配置快照
+├── runs/
+│   ├── train/cig_butt_yolo26n/    # results.csv、args.yaml、曲线、权重
+│   ├── finetune/cig_butt_yolo26n_ft/  # 微调训练产物
+│   └── val/cig_butt_yolo26n/      # PR/F1/混淆矩阵/验证预测批次图
+├── assets/samples/                # WebUI 示例图（6 张别名 + 原始 10 张）
+├── assets/camera_demo.mp4         # 无摄像头时「载入演示视频」的一键演示视频（6 场景 960x540@12fps）
+├── docs/
+│   ├── 业务流程与代码说明.md
+│   ├── images/                    # 标注样例、训练曲线、PR、混淆矩阵、真实场景预测、UI 截图
+│   └── predictions/               # real_test 逐张带框结果
+├── outputs/                       # 运行输出：带框图、批量报告、real_test JSON、camera_events/ 报警抓拍与 events.jsonl、notifications/ 通知记录与演练预览
+├── tests/
+│   ├── test_api.py                # 11 个 Flask 接口自动化用例
+│   ├── test_camera.py             # 9 个摄像头模块与接口用例（视频源仿真 + 报警通知钩子）
+│   ├── test_notify.py             # 14 个报警通知用例（邮件/短信发送、节流、演练、通知接口）
+│   ├── webui_smoke.py             # Playwright WebUI 冒烟测试（单图/批量/模型页）
+│   └── webui_camera_smoke.py      # 摄像头监控 Tab 浏览器冒烟测试
+└── README.md
+```
+
+---
+
+## 四、快速开始
+
+### 4.1 环境
+
+已验证环境（本机）：
+
+- Windows + NVIDIA GeForce RTX 4060 Laptop GPU（8GB）
+- Python 3.11.18：`C:\Users\58210\miniconda3\envs\pythonproject\python.exe`
+- PyTorch 2.14.1+cu126、ultralytics 8.4.238（训练复用原仓库）/ 8.4.253（部署）
+- Flask 3.1.3、Flask-Cors 5.0.6、Gradio 6.34.0、Waitress 3.0.2、Pillow 13.0.0、pandas 3.1.0
+
+在新环境中安装依赖：
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4.2 一键启动（推荐）
+
+双击 `start_all.bat`，或在项目目录执行：
+
+```bash
+python app.py
+```
+
+启动后：
+
+- Gradio WebUI：<http://127.0.0.1:7860>
+- Flask JSON API：<http://127.0.0.1:5000>，健康检查 <http://127.0.0.1:5000/health>
+
+只想启动其中一个：
+
+```bash
+python app.py --mode api       # 仅 Flask API（5000）
+python app.py --mode webui     # 仅 Gradio WebUI（7860）
+python app.py --mode all --no-browser --api-port 5001 --webui-port 7861
+```
+
+### 4.3 从零复现
+
+```bash
+# 1) COCO 标注 -> YOLO 格式，生成 yaml / 统计 / 标注检查图
+python prepare_dataset.py --fresh
+
+# 2) 训练 YOLO26n（RTX 4060 约 20 分钟，自动早停；最佳权重复制到 models/best.pt）
+python train.py --epochs 35 --batch 8 --workers 2 --patience 12 --name cig_butt_yolo26n
+
+# 如中途异常退出，可从 runs/train/cig_butt_yolo26n/weights/last.pt 续训
+python train.py --resume --name cig_butt_yolo26n
+
+# 3) 验证集评估，生成 models/model_info.json 与 docs/images 下的曲线图
+python evaluate.py
+
+# 4) real_test 定性测试，生成总览图与 outputs/real_test_results.json
+python predict_demo.py
+
+# 5) 接口自动化测试（11 个用例）
+python -m unittest tests.test_api -v
+
+# 6) 摄像头模块与接口自动化测试（9 个用例，用合成视频仿真视频源）
+python -m unittest tests.test_camera -v
+
+# 6.1) 报警通知（邮件/短信）自动化测试（14 个用例，不依赖真实账号）
+python -m unittest tests.test_notify -v
+# 配置报警通知：编辑 notify_config.json（或参考 notify_config.example.json），改完重启服务
+
+# 7) 可选：外部真实数据微调（需先下载公开数据集，见 6.4 节）
+python prepare_finetune_data.py          # dHash 去重 + 转 YOLO，生成 dataset_external/ 与 dataset/finetune.yaml
+python finetune.py --epochs 18 --batch 8 --imgsz 640 --workers 0   # 从基线 best.pt 微调，产出 models/best_finetune.pt
+python evaluate_finetune.py              # 原始 val 与外部 val/test 对比评估，写 models/finetune_eval.json
+
+# 启用微调权重（本项目当前状态）：备份基线 -> 覆盖 best.pt -> 按微调训练目录刷新 model_info 与图表
+copy models\best.pt models\best_baseline.pt
+copy models\best_finetune.pt models\best.pt
+python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0
+python predict_demo.py
+
+# 8) 可选：重制摄像头演示视频
+python make_demo_video.py                # 由 real_test 真实照片生成 960x540@12fps 推近视频 assets/camera_demo.mp4
+```
+
+### 4.4 摄像头实时监控快速体验
+
+**WebUI（推荐）**：启动服务 → 浏览器打开 `http://127.0.0.1:7860` → 切到「摄像头监控」Tab：
+
+1. 视频源填 **`0`**（本机默认摄像头），或填 RTSP 地址如 `rtsp://user:pass@192.168.1.64:554/Streaming/Channels/101`，或填本地视频路径；推理尺寸 `imgsz` 默认 640（可选 512/640/800，小目标建议 640 以上）；
+2. 没有可用摄像头时，点击「载入演示视频」会自动填入内置的 `assets/camera_demo.mp4`（6 个真实场景 × 2.2 秒、960×540@12fps、带缓慢推近的循环演示视频）；
+3. 点击「开始监控」：右侧实时画面叠加检测框与底部 `LIVE / ALARM` 状态条；本地视频按自身帧率（12fps）节流回放，连续 `alarm_frames` 帧（默认 3）检出烟头触发红色报警卡，并按 `cooldown`（默认 10 秒）自动保存抓拍图到 `outputs/camera_events/`、写入 `events.jsonl` 与事件表；
+4. 点击「停止监控」释放摄像头。
+
+**命令行**（独立运行，带 OpenCV 预览窗口；按 `q` 退出）：
+
+```bash
+# 本机摄像头 0（预览窗口）
+python camera.py --source 0
+
+# RTSP 网络摄像头（无窗口后台运行，按 Ctrl+C 退出）
+python camera.py --source "rtsp://user:pass@192.168.1.64:554/Streaming/Channels/101" --no-window
+
+# 本地视频循环演示 10 秒（无窗口）
+python camera.py --source assets/camera_demo.mp4 --no-window --duration 10
+```
+
+**更流畅的实时画面**：启动 `all` 或 `api` 模式后，浏览器直接打开 **`http://127.0.0.1:5000/api/camera/stream`** 即可看到 15fps 的 MJPEG 实时带框画面（`<img src>` 可直接嵌入第三方页面）。
+
+---
+
+## 五、数据标注与转换
+
+### 5.1 数据集情况
+
+| 子集 | 图片数 | 标注框数 | 标注文件 | 说明 |
+|---|---:|---:|---|---|
+| train | 2000 | 2000 | `train/coco_annotations.json` | 每图恰好 1 个烟头；全部 512×512 |
+| val | 200 | 200 | `val/coco_annotations.json` | 每图恰好 1 个烟头；全部 512×512 |
+| real_test | 10 | — | 无 | 多目标/单目标混合的真实场景，仅作定性展示 |
+
+- 类别：COCO `category_id=1 → cig_butt`，YOLO 下标 `0`；
+- 框尺寸（像素）：宽中位数 65、最小 16、最大 209；高中位数 66、最小 16、最大 213；
+- 原始标注为 COCO 格式（含 segmentation 与 bbox），本项目取 bbox 做目标检测；
+- 转换后异常框 0 个，train/val 标签与图片一一对应。
+
+![标注样例：COCO 真值框转换后的检查图](docs/images/annotation_examples.jpg)
+
+### 5.2 COCO → YOLO 公式
+
+COCO `bbox=[x, y, w, h]`（左上角 + 宽高，像素）先裁剪到图像范围，再转成归一化中心点格式：
+
+```text
+cx = (x + w / 2) / W
+cy = (y + h / 2) / H
+nw = w / W
+nh = h / H
+label 行 = "0 cx cy nw nh"
+```
+
+坐标保留 6 位小数，全部由 `prepare_dataset.py` 自动完成，并写出 `dataset/statistics.json` 与 `dataset/cig_butt.yaml`。
+
+### 5.3 如需继续标注
+
+原始标注已经齐全，本项目没有重新手工标框。若后续要补充现场数据（密集烟头、遮挡、夜间、误检负样本），可使用课程提供的：
+
+```text
+E:\582104430\计算机视觉\04-代码\02_目标检测\02_Demo-X-AnyLabeling\X-AnyLabeling-CPU.exe
+```
+
+在 X-AnyLabeling 中新建 `cig_butt` 类别，导出 COCO 或 YOLO 格式后并入 `dataset`，再执行 `train.py` 与 `evaluate.py`。标注规范见 `docs/业务流程与代码说明.md` 阶段 1。
+
+---
+
+## 六、模型训练与评估
+
+### 6.1 为什么选 YOLO26n
+
+- 任务要求“YOLO 系列模型（自选）”，原代码目录同时有 YOLOv5 与 YOLO26；YOLO26 为更新的端到端检测器（默认无需 NMS 后处理），部署链路短；
+- `n` 版本最轻量，权重 25MB，适合 8GB 显存的笔记本 GPU 和实时巡检；
+- 数据只有单类别 2200 个框且背景多样，COCO 预训练的 YOLO26n 迁移效果已经足够好（见指标）；
+- 训练直接复用原 `04_yolo26-master` 仓库源码（`sys.path` 注入），不是重新安装另一套训练框架。
+
+### 6.2 训练配置
+
+| 参数 | 值 |
+|---|---|
+| 基础权重 | 原仓库 `yolo26n.pt`（训练中途曾异常退出一次，从 `last.pt` 断点恢复并跑完 35 轮） |
+| epochs / patience | 35 / 12（早停） |
+| imgsz / batch / workers | 512 / 8 / 2 |
+| optimizer / cos_lr | auto（最终解析为 AdamW）/ True |
+| close_mosaic | 10 |
+| seed / deterministic / AMP | 42 / True / True |
+
+完整参数见 `runs/train/cig_butt_yolo26n/args.yaml`。
+
+### 6.3 基线模型验证集结果（原始训练，存档对比用）
+
+评估时间：2026-12-24 20:35:20；评估脚本：`evaluate.py`；权重存档：`models/best_baseline.pt`；图表备份：`docs/images/baseline/`。
+
+| Precision | Recall | mAP@50 | mAP@75 | mAP@50-95 | 单图推理均值（val） |
+|---:|---:|---:|---:|---:|---:|
+| 99.89% | 100.00% | 100.00% | 100.00% | 94.14% | 4.57 ms |
+
+| 训练曲线 | PR 曲线 |
+|---|---|
+| ![results](docs/images/baseline/results.png) | ![PR](docs/images/baseline/BoxPR_curve.png) |
+
+| 混淆矩阵 | 真实场景定性预测（基线，real_test，28 个） |
+|---|---|
+| ![confusion matrix](docs/images/baseline/confusion_matrix.png) | ![real_test predictions baseline](docs/images/baseline/real_test_predictions.jpg) |
+
+**结果解读与局限**（基线模型）：
+
+- 验证集 200 张全部为单烟头、背景与训练同分布，mAP@50 达到 100.00%，说明对“单目标、清晰可见”的烟头定位与分类都可靠；
+- mAP@50-95 为 94.14%，主要受小目标框（最小 16 像素）边界回归精度影响；
+- `real_test` 为无标注的定性测试，包含多烟头、成堆烟头和杂乱背景：基线 10 张中 10 张检出、共 28 个（**不能据此计算 mAP**）；目视复核可见，`0004` 图中约有 8 个烟头、基线在 conf=0.25 下仅检出 5 个，`0009` 的角落烟头堆也有漏检——密集/遮挡小目标是主要短板，这正是 6.4 节微调的动机；
+- 模型只识别“烟头”这一物体，不做吸烟行为识别，也不适用于夜间/强逆光等极端成像（训练数据未覆盖）。
+
+### 6.4 外部真实数据微调（泛化到真实街景）
+
+**为什么做**：原始训练集是 512×512 单烟头课程图，模型在原始 val 上已接近满分，但面对真实街景（多烟头、密集堆放、草地/沥青小目标、低对比度）时召回不足——`real_test` 0004/0009 与演示视频都暴露了这一点。仅调阈值治标不治本，因此在原权重上补充**真实公开数据**做微调。
+
+**数据来源（全部为网络公开的真实照片，无任何生成/合成图像）**
+
+| 来源 | 下载地址 | 许可 | 原样情况 | 采用方式 |
+|---|---|---|---|---|
+| TACO（Trash Annotations in Context） | `https://github.com/pedropro/TACO`（`data/annotations.json` + `img.tacodataset.org` 原图） | TACO 开放数据（学术引用 Proença & Simões, 2020；逐图许可见 `manifest.csv`） | COCO 标注，`Cigarette` 类 227 张图 / 663 个框，多为大分辨率、多目标 | COCO bbox → YOLO，原图长边 >1280 压缩，全部进 train |
+| Kaggle `eyadamin1233/cigarettes-butts-yolov8-dataset` | `https://www.kaggle.com/datasets/eyadamin1233/cigarettes-butts-yolov8-dataset` | CC BY 4.0（Roboflow `cigarettesbutts-calculator` 项目导出） | YOLO 框与分割多边形混用（5 列），640×640，部分含增强 | 多边形转外接矩形（AABB）；按原划分 train 1440 / val 346 / test 80 进外部集 |
+| Kaggle `lorinc/butt-field-2026-10-01` | `https://www.kaggle.com/datasets/lorinc/butt-field-2026-10-01` | CC BY 4.0（街头手机实拍、手工标注） | 4000×1800 大图，标注 `butt / maybe / rejected_proposals`，官方按时间分组 split | 切 3×2 / 2×3 小块（短边方向切 2、长边切 3）；`butt` 框裁剪到块内且面积/边足够才保留；`maybe/rejected` 仅作难负例保留所在块，其余纯背景块训练时丢弃（750→311）；val/test 保留全部 |
+
+> **同源重复数据甄别**：Kaggle `yunkaggler/cigarette-butts` 与 GitHub `KabirAhmad4/CigWasteNet` 经 64 位 dHash 比对与课程原始数据 **100% 同源**（同一批 2000+200 张图），属于重复数据，**已弃用删除，不参与训练**。
+
+**去重与防泄漏**（`prepare_finetune_data.py`）
+
+- 64 位 dHash（8×8 灰度差值哈希）；外部图片与原始 `dataset/images/train` + `val` 全部比对，汉明距离 **≤6 视为重复剔除**（实际剔除 2 张），避免外部数据混入/泄露原始验证分布；
+- 外部三源之间 dHash **≤4 只保留先处理的一份**（剔除 299 张）；
+- 原始 `dataset/` 及原始 train/val/test 划分**未做任何改动**。
+
+**入库结果**（`dataset_external/summary.json`）
+
+| 子集 | 图片数 | 框数 | 来源构成（图片数） | 用途 |
+|---|---:|---:|---|---|
+| train | 1978 | 2936 | TACO 227 / eyadamin 1440 / lorinc 311 | 与原始 train 合并微调 |
+| val | 460 | 546 | eyadamin 346 / lorinc 114 | 外部验证（不参与训练，含原始 TACO 无 val） |
+| test | 194 | 111 | eyadamin 80 / lorinc 114 | 外部测试（仅评估） |
+
+**微调配置**（`finetune.py`，完整参数见 `runs/finetune/cig_butt_yolo26n_ft/args.yaml`）
+
+| 参数 | 值 | 说明 |
+|---|---|---|
+| 起点权重 | `models/best.pt` | 在原模型上继续训练，不从头开始 |
+| 训练集 | `dataset/finetune.yaml` → `dataset/finetune_train.txt` | 原始 train 2000 + 外部 train 1978 = 3978 张 / 4936 框（原 2000 + 外部 2936） |
+| 验证集 | 原始 val 200 张 | 保持与基线同一验证口径，便于对比“是否遗忘原始分布” |
+| epochs / patience | 18 / 6 | 上限 18 轮，6 轮无提升早停 |
+| imgsz / batch / workers | 640 / 8 / 0 | 640 对小目标明显更稳；`workers=0` 规避 15.5GB 内存 + 页面文件紧张时 DataLoader 子进程被杀 |
+| optimizer / lr0 / lrf / cos_lr | AdamW / 0.001 / 0.01 / True | 约为原训练 0.002 的一半，小学习率微调防灾难性遗忘；warmup 1 轮 |
+| close_mosaic / seed / AMP | 5 / 42 / True | 最后 5 轮关闭 Mosaic；其余同原训练 |
+
+**微调前后对比**（`evaluate_finetune.py`，同一 `model.val()` 口径，完整数值见 `models/finetune_eval.json`）
+
+| 评估集合 | 模型 | Precision | Recall | mAP@50 | mAP@50-95 |
+|---|---|---:|---:|---:|---:|
+| 原始 val 200 张 @512 | 基线 `best_baseline.pt` | 0.9989 | 1.0000 | 1.0000 | 0.9414 |
+| 原始 val 200 张 @512 | 微调 `best_finetune.pt` | 0.9934 | 1.0000 | 0.9999 | 0.9254 |
+| 原始 val 200 张 @640 | 基线 | 0.9994 | 1.0000 | 1.0000 | 0.9391 |
+| 原始 val 200 张 @640 | 微调 | 0.9992 | 0.9950 | 0.9999 | 0.9295 |
+| 外部 val 460 张 @640 | 基线 | 0.6235 | 0.3370 | **0.3242** | **0.1907** |
+| 外部 val 460 张 @640 | 微调 | **0.7952** | **0.6538** | **0.7508** | **0.4839** |
+| 外部 test 194 张 @640 | 基线 | 0.6476 | 0.3153 | **0.3047** | **0.1645** |
+| 外部 test 194 张 @640 | 微调 | **0.7860** | **0.6306** | **0.7043** | **0.4597** |
+| ├ eyadamin val 346 张 | 基线 → 微调 | 0.6488 → 0.7897 | 0.3406 → 0.6475 | 0.3266 → 0.7504 | 0.1961 → 0.4764 |
+| ├ lorinc val 114 张 | 基线 → 微调 | 0.4023 → 0.8401 | 0.3415 → 0.7073 | 0.2580 → 0.7898 | 0.1169 → 0.5887 |
+| ├ eyadamin test 80 张 | 基线 → 微调 | 0.5765 → 0.8148 | 0.3614 → 0.6747 | 0.3336 → 0.7860 | 0.1782 → 0.4975 |
+| └ lorinc test 114 张 | 基线 → 微调 | 0.5490 → 0.8028 | 0.3571 → 0.5819 | 0.2757 → 0.6422 | 0.1576 → 0.4495 |
+
+**结论**：
+
+- 外部真实场景上提升显著：外部 val mAP@50 **0.324 → 0.751（+42.7 个点）**、mAP@50-95 **0.191 → 0.484**、召回 **0.337 → 0.654**；外部 test mAP@50 **0.305 → 0.704**、召回 **0.315 → 0.631**；两种来源（Roboflow 小图 / lorinc 街头大图切块）均大幅提升，没有只对单一来源过拟合；
+- 原始 val 上几乎无损：mAP@50 1.0000 → 0.9999、Recall 1.0000 → 0.9950，mAP@50-95 94.14% → 92.54%（@512），属于用 1–2 个点的同分布精度换取真实场景 40+ 个点的泛化提升，符合预期；
+- 定性：`real_test` 10 张检出数 28 → **34 个**（0004：5→7、0006：5→7、0009：5→8），密集堆叠场景的漏检明显减少（新总览图见 `docs/images/real_test_predictions.jpg`）。
+
+### 6.5 当前部署权重（= 微调权重）验证结果
+
+评估命令：`python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0`；数值文件：`models/model_info.json`（`/api/model` 与 WebUI 模型页、Hero 均读取此文件）。
+
+| Precision | Recall | mAP@50 | mAP@75 | mAP@50-95 | 单图推理均值（val@512） |
+|---:|---:|---:|---:|---:|---:|
+| 99.34% | 100.00% | 99.99% | 99.99% | 92.54% | 4.06 ms |
+
+| 训练曲线（微调 18 轮） | PR 曲线（原始 val） |
+|---|---|
+| ![results](docs/images/results.png) | ![PR](docs/images/BoxPR_curve.png) |
+
+| 混淆矩阵（原始 val） | 真实场景定性预测（real_test，34 个） |
+|---|---|
+| ![confusion matrix](docs/images/confusion_matrix.png) | ![real_test predictions](docs/images/real_test_predictions.jpg) |
+
+- WebUI 模型页显示的“基础权重 / 训练轮次 / 训练数据”会相应变为 `models/best.pt（微调起点）`、18 轮、train 3978 张（原始 2000 + 外部 1978）；
+- 回退基线：`copy models\best_baseline.pt models\best.pt` 后按 6.3 的同款命令重跑 `evaluate.py`（默认 `--name cig_butt_yolo26n --train-dir runs/train/cig_butt_yolo26n`）与 `predict_demo.py` 即可恢复。
+
+---
+
+## 七、Flask JSON API
+
+启动：`python app.py --mode api` 或随 `all` 模式一起启动，地址 `http://127.0.0.1:5000`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/` | 接口索引与快速示例 |
+| GET | `/health` | 健康检查；模型未就绪返回 503 |
+| GET | `/api/model` | 模型信息与验证指标 |
+| GET | `/api/example` | 当前地址下的 curl / Python 调用示例 |
+| POST | `/api/detect` | multipart 上传字段 `image` 或 `file`，可带 `conf`、`iou`、`imgsz`、`save`、`return_image` |
+| POST | `/api/detect/base64` | JSON 传入 `image`（纯 base64 或 data URL） |
+| POST | `/api/detect/batch` | 多图批量，字段 `images`（≤20 张）；单张失败不影响其他图片 |
+| POST | `/api/camera/start` | 启动摄像头/视频流实时监控（JSON：`source`、`conf`、`iou`、`imgsz`、`alarm_frames`、`cooldown`、`loop`） |
+| POST | `/api/camera/stop` | 停止监控并释放摄像头/视频源 |
+| GET | `/api/camera/status` | 监控状态：state、running、connected、fps、已处理帧、累计检出、报警次数、最近事件 |
+| GET | `/api/camera/stream` | MJPEG 实时流（`multipart/x-mixed-replace`，带检测框与 `LIVE/ALARM` 状态条） |
+| GET | `/api/camera/frame` | 最新一帧带框 JPEG（未出帧时返回占位图；未启动返回 409） |
+| GET | `/api/camera/events` | 最近报警事件列表（`limit` 默认 20，含抓拍图 `snapshot_url`） |
+| GET | `/api/notify/status` | 报警通知渠道是否就绪、冷却参数、统计与最近发送记录（不含任何密码/密钥） |
+| POST | `/api/notify/test` | 发送测试通知验证渠道；可传 `{"channels": ["email"]}` 或 `["sms"]`，不传则测所有就绪渠道 |
+| GET | `/outputs/<filename>` | 访问 `save=1` 时保存的带框图片，以及 `camera_events/` 报警抓拍 |
+
+### 7.1 curl 调用
+
+```bash
+curl -X POST "http://127.0.0.1:5000/api/detect" \
+  -F "image=@assets/samples/sample_01_lawn.jpg" \
+  -F "conf=0.25" \
+  -F "return_image=1" \
+  -F "save=0"
+```
+
+### 7.2 返回 JSON 示例（字段已按真实响应整理，数值仅作示意）
+
+```json
+{
+  "success": true,
+  "filename": "sample_01_lawn.jpg",
+  "image_size": { "width": 512, "height": 512 },
+  "model": { "name": "YOLO26n", "weights": "best.pt", "device": "cuda:0", "imgsz": 512 },
+  "thresholds": { "conf": 0.25, "iou": 0.45 },
+  "detected": true,
+  "alert": "发现烟头，请及时清理并核查吸烟行为",
+  "count": 2,
+  "class_counts": { "cig_butt": 2 },
+  "max_confidence": 0.87,
+  "inference_ms": 15.8,
+  "speed_ms": { "preprocess": 2.1, "inference": 12.5, "postprocess": 0.4 },
+  "detections": [
+    {
+      "id": 1,
+      "class_id": 0,
+      "class_name": "cig_butt",
+      "class_name_cn": "烟头",
+      "confidence": 0.87,
+      "bbox_xyxy": [171.1, 409.4, 225.2, 453.4],
+      "bbox_xywh_norm": [0.387027, 0.842587, 0.105585, 0.085916],
+      "bbox_wh_px": [54.1, 44.0],
+      "area_ratio": 0.009071
+    }
+  ],
+  "annotated_url": null,
+  "annotated_image": "data:image/jpeg;base64,/9j/4AAQ...",
+  "request_id": "8f2c1a7b9d10",
+  "timestamp": "2026-12-24T20:30:00+08:00",
+  "total_ms": 35.2
+}
+```
+
+### 7.3 错误响应
+
+```json
+{
+  "success": false,
+  "error": { "code": "INVALID_PARAMETER", "message": "conf 与 iou 必须满足 0 < 值 <= 1" },
+  "request_id": "…",
+  "timestamp": "…"
+}
+```
+
+常见错误码：`MISSING_FILE`、`INVALID_PARAMETER`、`INVALID_IMAGE`、`MODEL_NOT_READY`、`CAMERA_INVALID_SOURCE`、`CAMERA_NOT_RUNNING`、`NOT_FOUND`、`METHOD_NOT_ALLOWED`、`PAYLOAD_TOO_LARGE`、`INTERNAL_ERROR`。
+
+### 7.4 摄像头实时监控 API
+
+```bash
+# 启动：source 支持 0/1（本机摄像头）、rtsp://...、或本地视频路径；imgsz 可选 320~1280（默认 640）
+curl -X POST "http://127.0.0.1:5000/api/camera/start" \
+  -H "Content-Type: application/json" \
+  -d '{"source": "0", "conf": 0.25, "imgsz": 640, "alarm_frames": 3, "cooldown": 10}'
+
+# 查看状态（帧率、已处理帧、累计检出烟头、报警次数）
+curl "http://127.0.0.1:5000/api/camera/status"
+
+# 实时画面：浏览器打开即可看到 MJPEG 流，也可在网页里 <img src="http://127.0.0.1:5000/api/camera/stream">
+curl "http://127.0.0.1:5000/api/camera/stream" -o live.mjpeg
+
+# 最近报警事件（含抓拍图链接）
+curl "http://127.0.0.1:5000/api/camera/events?limit=5"
+
+# 停止监控
+curl -X POST "http://127.0.0.1:5000/api/camera/stop"
+```
+
+报警规则：连续 `alarm_frames` 帧（默认 3，范围 1–60）检出烟头即触发报警；同一轮报警受 `cooldown` 秒（默认 10）去抖，避免刷屏。每次报警保存 `outputs/camera_events/alarm_YYYYMMDD_HHMMSS_mmm.jpg` 并追加一行 `events.jsonl`。RTSP 密码在状态与事件中自动脱敏为 `***`；网络流断线后每 2 秒自动重连，本机摄像头默认使用 DirectShow。
+
+**推理尺寸与回放节流**：
+
+- `imgsz`（默认 640，可选 `320/416/512/640/800/960/1280`；不在列表内返回 400 `INVALID_PARAMETER`）——640 相比 512 对草地/沥青/砖地等小目标明显更稳，单帧推理约 20–40 ms，仍能满足实时；对远处极小的烟头可再调到 800。状态接口 `GET /api/camera/status` 会回显当前 `imgsz`。
+- 本地视频源按文件自身帧率回放（`CAP_PROP_FPS`，上限 120），用 `next_tick += 1/fps` 精确节流，避免一次性把视频抽干导致“十几帧瞬间跑完、报警判定失真”；实时摄像头/RTSP 不节流，来一帧处理一帧。
+- 相关参数也可通过环境变量设置：`CAMERA_SOURCE`、`CAMERA_CONF`、`CAMERA_IMGSZ`、`CAMERA_ALARM_FRAMES`、`CAMERA_ALARM_COOLDOWN`、`CAMERA_RECONNECT_DELAY`、`CAMERA_JPEG_QUALITY`。
+
+更多调用方式（base64、批量、Python requests）见 WebUI 的“模型与 API”页和 `GET /api/example`。
+
+### 7.5 报警通知配置（邮件 / 短信）
+
+摄像头触发报警后（沿用 `alarm_frames` + `cooldown` 判定），`camera.py` 会调用 `notify.notify_alarm(event)` **异步**推送通知，不阻塞取帧和检测：
+
+- **邮件**：标准 SMTP（SSL / STARTTLS / 明文），HTML 正文 + 报警抓拍图作为附件；
+- **短信**：三种服务商可选：`aliyun`（阿里云短信 `SendSms`，HMAC-SHA1 RPC 签名）、`twilio`（Messages API）、`webhook`（通用 HTTP POST：`{"text": "...", "to": [...], "event": {...}}`，可接任意短信网关 / 企业微信 / 钉钉 / 自建服务）。
+
+配置文件：项目根目录 `notify_config.json`（已放好带说明的默认模板，直接改即可；`notify_config.example.json` 为同内容备份模板）。修改后**重启服务**生效；也可用环境变量覆盖：
+
+| 配置项（JSON） | 环境变量 | 说明 |
+|---|---|---|
+| `enabled` | `NOTIFY_ENABLED` | 通知总开关，默认 `true`（渠道未启用时不会发送） |
+| `dry_run` | `NOTIFY_DRY_RUN` | 演练模式：不发真实请求，只写预览文件到 `outputs/notifications/preview/` |
+| `cooldown` | `NOTIFY_COOLDOWN` | 两条通知最短间隔（秒），默认 60，避免短信/邮件轰炸 |
+| `min_count` | `NOTIFY_MIN_COUNT` | 画面检出烟头数 ≥ 该值才通知，默认 1 |
+| `email.enabled` | `NOTIFY_EMAIL_ENABLED` | 是否启用邮件 |
+| `email.smtp_host` / `smtp_port` / `security` | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURITY` | 如 `smtp.qq.com:465 + ssl`、`smtp.163.com:465 + ssl`、`smtp.gmail.com:587 + starttls` |
+| `email.username` / `password` | `SMTP_USER` / `SMTP_PASSWORD` | 邮箱账号与 **SMTP 授权码**（不是登录密码） |
+| `email.from` / `to` | `SMTP_FROM` / `MAIL_TO` | 发件人、收件人列表（`MAIL_TO` 逗号分隔） |
+| `sms.enabled` / `provider` / `to` | `NOTIFY_SMS_ENABLED` / `SMS_PROVIDER` / `SMS_TO` | 短信开关、服务商 `aliyun` / `twilio` / `webhook`、接收手机号列表 |
+| `sms.aliyun.*` | `SMS_ACCESS_KEY_ID` / `SMS_ACCESS_KEY_SECRET` / `SMS_SIGN_NAME` / `SMS_TEMPLATE_CODE` / `SMS_TEMPLATE_PARAM` | 阿里云 AccessKey、已审核签名与模板；模板变量默认 `{"count": "{count}"}`，可用 `{count}` `{source}` `{confidence}` `{time}` `{frames}` `{event_id}` |
+| `sms.twilio.*` | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM` | Twilio 账号与发送号码 |
+| `sms.webhook.*` | `SMS_WEBHOOK_URL` / `SMS_WEBHOOK_TOKEN` | 通用网关 URL 与可选 Bearer Token |
+
+示例：QQ 邮箱发邮件，短信先关着（只需要哪个开哪个）：
+
+```json
+{
+  "enabled": true, "dry_run": false, "cooldown": 60, "min_count": 1,
+  "email": {
+    "enabled": true, "smtp_host": "smtp.qq.com", "smtp_port": 465, "security": "ssl",
+    "username": "123456@qq.com", "password": "你的SMTP授权码",
+    "from": "123456@qq.com", "to": ["receiver@example.com"], "subject_prefix": "[烟头检测报警]"
+  },
+  "sms": { "enabled": false, "provider": "aliyun", "to": [], "aliyun": {}, "twilio": {}, "webhook": {} }
+}
+```
+
+**验证渠道是否可用**（三种方式等价）：
+
+1. WebUI「摄像头监控」Tab 下方的「报警通知」面板：显示两个渠道状态（已就绪 / 配置不完整缺什么 / 未配置 / 演练模式），点「发送测试通知」立即发一条并显示结果；
+2. `curl -X POST http://127.0.0.1:5000/api/notify/test`（可传 `{"channels": ["email"]}` 只测邮件）；
+3. `curl http://127.0.0.1:5000/api/notify/status` 查看渠道状态、冷却参数、最近发送记录与统计。
+
+**演练模式**：把 `"dry_run": true`（或 `NOTIFY_DRY_RUN=1`）后无需真实账号即可走完整链路：邮件生成 `.eml` 预览、短信/Webhook 生成 `.json` 预览，保存在 `outputs/notifications/preview/`，`/api/notify/status` 与 WebUI 面板记录为“演练预览”。
+
+**留痕与排错**：每次发送/失败都追加到 `outputs/notifications/history.jsonl`（渠道、目标、状态、错误详情、事件编号），接口 `recent` 返回最近 10 条；邮件授权码错误、阿里云模板未审核、Twilio 未实名等都会记下 `failed` 原因，不影响摄像头继续运行和抓拍。
+
+**注意**：
+
+- 通知发送在独立后台线程执行（默认超时 10 秒），SMTP 或短信接口慢/失败都不会卡住实时画面；
+- 每条通知只发给「已启用且配置完整」的渠道，未配置的渠道自动跳过并在面板提示；
+- 通知冷却 `cooldown` 与摄像头报警冷却 `CAMERA_ALARM_COOLDOWN` 是两套独立节流：前者决定“多久发一次通知”，后者决定“多久抓拍一次报警”。
+
+---
+
+## 八、Gradio WebUI
+
+| 页面 | 功能 |
+|---|---|
+| 单图检测 | 上传/拖拽/粘贴图片；调整 conf（0.05–0.95）与 iou；6 张 real_test 真实样例一键加载；输出红/绿预警卡、5 项元信息、带框结果图、检测明细表、完整 JSON；图片加载、滑杆松手、按钮点击自动触发检测 |
+| 批量检测 | 多选图片（界面最多 24 张）；输出汇总卡片、4 列带框预览画廊、逐图汇总表、可下载的 `batch_report_*.json` |
+| 摄像头监控 | 接入本机摄像头（0、1…）、RTSP/HTTP 网络流或本地视频；「载入演示视频」一键填入 `assets/camera_demo.mp4`；可调置信度阈值与推理尺寸 `imgsz`（512/640/800，默认 640）；实时画面叠加检测框和 FPS/LIVE/ALARM 状态条；连续多帧检出触发红色报警卡并自动抓拍；右侧显示报警事件表与最近抓拍画廊；左侧「报警通知」面板显示邮件/短信渠道状态与最近发送结果，可点「发送测试通知」验证渠道；0.25 秒轮询仅在画面/状态/通知变化时推送更新 |
+| 模型与 API | 指标卡（mAP@50、mAP@50-95、Precision、Recall、mAP@75、单图推理）、分类别指标、训练配置、训练曲线、PR 曲线、混淆矩阵、real_test 总览、Flask 接口文档与调用示例（含摄像头接口） |
+
+WebUI 截图与真实场景预测图见 `docs/images/`（摄像头页见 `docs/images/webui_camera.png`）。界面采用本地字体与内联 CSS，不依赖外网资源。
+
+---
+
+## 九、测试与验证记录
+
+### 9.1 接口自动化测试
+
+```text
+python -m unittest tests.test_api -v
+Ran 11 tests in ...s
+OK
+```
+
+覆盖：接口索引、健康检查、模型信息、multipart 检测（字段/坐标范围/耗时/Base64 图）、保存并访问带框图、base64 检测、批量检测、全黑图零目标、非法 conf/iou、坏文件/缺文件、404/405。
+
+### 9.2 端到端验证
+
+- `GET /health` 返回 200，`device=cuda:0`，`weights_exists=true`；
+- `/api/detect` 对真实样例返回 200，字段齐全、`annotated_image` 为合法 JPEG data URL；
+- `save=1` 时 `annotated_url` 可直接下载；
+- 批量 3 张样例返回每张数量与总数；
+- 6 类异常请求均返回对应 4xx JSON；
+- Playwright + Edge 无头浏览器：点击样例后页面显示红色告警卡与结果图；批量上传 3 张后出现汇总卡片、画廊与下载按钮；模型页所有图表正常加载。测试脚本：`tests/webui_smoke.py`，截图：`docs/images/webui_home.png`、`webui_single.png`、`webui_batch.png`、`webui_model.png`。
+
+### 9.3 摄像头实时监控验证
+
+- **自动化测试**：`python -m unittest tests.test_camera -v` → **9 个用例全部通过**：视频源解析（0/webcam/RTSP/本地视频/非法输入）、占位图生成、非法参数拒绝（含 `imgsz=999` 返回 400）、本地视频源实时检测与连续帧报警（含冷却去抖与抓拍落盘）、报警事件触发通知钩子 `notify.notify_alarm`、摄像头 API 路由（启动/状态/最新帧/事件/抓拍下载/停止/未启动返回 409）。
+- **真实本机摄像头**：`source=0` 在 Windows DirectShow 下成功打开并持续取帧（640×480，带框 JPEG 正常生成，MJPEG 流正常输出），但测试机当前画面平均亮度仅 15/16（接近纯黑，疑似镜头遮挡/隐私滑块关闭），因此未检出烟头；这属于硬件画面问题，管线本身正常。
+- **演示视频联调（重制后）**：`assets/camera_demo.mp4`（960×540@12fps、156 帧、6 场景推近）在 `imgsz=640`、`conf=0.25` 下实测：按源帧率节流后帧率 **11.3–12.1 FPS**（与视频 12fps 吻合），每次演示帧均检出烟头，单帧推理 27–54 ms，连续 3 帧命中触发报警，`alarm_active=true`，报警抓拍自动落盘 `outputs/camera_events/alarm_*.jpg` 并出现在 WebUI 事件表与画廊；`/api/camera/stream` 输出合法 `multipart/x-mixed-replace` 帧（JPEG SOI 校验通过），`/api/camera/status` 回显 `imgsz=640`。
+- **浏览器冒烟**：`python tests/webui_camera_smoke.py`（Playwright + Edge 无头）→ 载入演示视频 → 开始监控 → 红色报警卡“检测到烟头 · 正在报警”（画面 2 个烟头，连续 8 帧命中/阈值 3 帧）、实时带框画面、报警事件表与抓拍画廊全部出现 → 停止监控恢复“监控已停止”，控制台无 error。截图：`docs/images/webui_camera.png`。
+
+### 9.4 外部数据微调验证记录
+
+- **数据构建**：`python prepare_finetune_data.py` → TACO 227 / eyadamin 1440 / lorinc 311（train 共 1978 图 2936 框）、val 460 图 546 框、test 194 图 111 框；dHash 剔除与原始数据重复 2 张、外部互重 299 张；原始 `dataset/` 未改动；
+- **训练**：`python finetune.py --epochs 18 --batch 8 --imgsz 640 --workers 0`（`workers=0` 规避本机内存紧张时 DataLoader 子进程被杀）→ 18 轮完成，最佳第 18 轮（原始 val mAP@50 0.9999 / mAP@50-95 0.9302），权重 `models/best_finetune.pt`；
+- **对比评估**：`python evaluate_finetune.py` → 见 6.4 表格（外部 val mAP@50 0.3242 → 0.7508，外部 test 0.3047 → 0.7043，原始 val 94.14% → 92.54%）；结果写入 `models/finetune_eval.json`；
+- **部署切换**：`models/best.pt` 已替换为微调权重（基线备份 `models/best_baseline.pt`），`evaluate.py` 按微调训练目录重跑（原始 val@512：P 99.34% / R 100% / mAP@50 99.99% / mAP@50-95 92.54%）刷新 `models/model_info.json` 与 `docs/images/`；`predict_demo.py` real_test 检出 28 → **34 个**（基线总览存档 `docs/images/baseline/`）；
+- **回归**：`python -m unittest tests.test_api tests.test_camera` → **19 个用例全部通过**；`python tests/webui_smoke.py`、`python tests/webui_camera_smoke.py` 通过并更新截图；`/api/model` 返回 P 0.9934 / R 1.0 / mAP@50 0.9999 / mAP@50-95 0.9254、`weights_file=best.pt`、`train_config.epochs=18`、`dataset.train_images=3978`。
+
+### 9.5 报警通知（邮件/短信）验证记录
+
+- **自动化测试**：`python -m unittest tests.test_notify -v` → **14 个用例全部通过**：配置加载与环境变量覆盖、默认渠道关闭不外发、短信/邮件文案、邮件 HTML + 抓拍附件构造、SMTP SSL/STARTTLS 发送与失败留痕（伪 SMTP 客户端）、阿里云短信 RPC 签名与请求参数及业务错误、Twilio 逐号码发送、Webhook 本地 HTTP 接收校验（Bearer Token + JSON 体）、演练模式预览文件、异步队列/冷却节流/最小检出数/总开关、`/api/notify/status` 与 `/api/notify/test` 正常与错误分支。
+- **全量回归**：`python -m unittest tests.test_notify tests.test_api tests.test_camera` → **34 个用例全部通过**。
+- **浏览器演练实测**（备用端口 7861/5001，`NOTIFY_DRY_RUN=1` + 邮件/Webhook 演练渠道）：切到「摄像头监控」→ 通知面板显示「已启用 · 演练模式」及两个渠道状态 → 点「发送测试通知」提示“演练模式：已生成预览文件（邮件 演练预览 / 短信 演练预览）”（提示保留 10 秒不被轮询覆盖）→ 载入演示视频开始监控 → 报警触发后 `outputs/notifications/preview/` 生成 `.eml` 与 `.json` 预览、`history.jsonl` 记录 `simulated`、面板“最近通知”实时刷新为“短信 演练预览 …” → 停止监控正常，浏览器控制台无 error。
+- **说明**：真实 SMTP 授权码、阿里云签名/模板与 Twilio 账号需在 `notify_config.json` 中填写后重启服务，再用 WebUI「发送测试通知」或 `POST /api/notify/test` 实测；未填写的渠道保持关闭，不会影响报警抓拍与监控。
+
+---
+
+## 十、业务流程与各代码作用（摘要）
+
+完整版见 **[`docs/业务流程与代码说明.md`](docs/业务流程与代码说明.md)**。
+
+### 10.1 业务主流程
+
+```text
+现场拍照/监控抽帧
+   ↓
+prepare_dataset.py：COCO 标注检查 → YOLO 标签 → 训练/验证/测试划分
+   ↓
+train.py：YOLO26n 迁移学习 → best.pt（早停、余弦学习率、AMP）
+   ↓
+prepare_finetune_data.py：外部公开真实数据 dHash 去重 → dataset_external/
+finetune.py：在 best.pt 上微调 → best_finetune.pt → 对比评估 → 切换部署
+   ↓
+evaluate.py / predict_demo.py：验证集指标 + real_test 定性总览
+   ↓
+detector.py：图片校验 → YOLO26 推理 → 结构化 JSON → 画红框
+   ↓
+api.py（给系统调用）        webui.py（给巡查人员看）        camera.py（接摄像头/RTSP/视频）
+   ↓                            ↓                              ↓
+count>0 红色预警 / count=0 绿色放行 → 工单处置 / 归档 → 误检漏检补标回流
+```
+
+摄像头实时链路：`camera.py` 后台线程取帧 → `detector.detect()` → 画框 → 最新 JPEG（WebUI 轮询 / `/api/camera/stream` MJPEG）→ 连续 N 帧命中触发报警 → 抓拍与 `events.jsonl` 落盘 → `notify.py` 异步推送邮件/短信（SMTP / 阿里云 / Twilio / Webhook，冷却 + 记录）→ `api.py` / `webui.py` 展示与对外接口。
+
+### 10.2 每个代码文件做什么
+
+| 文件 | 作用（一句话） | 关键点 |
+|---|---|---|
+| `config.py` | 全局配置中心 | 路径、默认阈值、端口、颜色，可用环境变量覆盖 |
+| `prepare_dataset.py` | 数据格式转换与体检 | COCO bbox → YOLO 归一化中心框，生成 yaml/统计/检查图/样例 |
+| `train.py` | 训练入口 | 注入原 YOLO26 仓库路径，加载 `yolo26n.pt`，训练并导出 `models/best.pt`，支持断点续训 |
+| `evaluate.py` | 验证与指标生成 | `model.val()` 输出 P/R/mAP，写 `model_info.json`，复制曲线/混淆矩阵；支持 `--weights/--name/--train-dir/--imgsz/--workers` 评估微调权重 |
+| `predict_demo.py` | 真实场景定性推理 | 用部署引擎跑 `real_test`，生成 5×2 总览图和结果 JSON |
+| `prepare_finetune_data.py` | 外部真实数据清洗与入库 | TACO / Kaggle eyadamin / Kaggle lorinc 三源解析；dHash 汉明距离去重防泄漏；COCO bbox、多边形→AABB、大图 3×2 切块与难负例；产出 `dataset_external/`、`dataset/finetune.yaml` |
+| `finetune.py` | 外部数据微调入口 | 以 `models/best.pt` 为起点，原始 train + 外部 train 联合训练、原始 val 验证，余弦学习率、小学习率微调，导出 `models/best_finetune.pt` |
+| `evaluate_finetune.py` | 微调对比评估 | 同一套 `model.val()` 口径对比基线与微调权重：原始 val@512/640、外部 val@640、外部 test@640 及分来源子集，写 `models/finetune_eval.json` |
+| `make_demo_video.py` | 重制摄像头演示视频 | 取 `real_test` 6 张真实照片，模糊背景 + 居中清晰方图 + 1.0→1.08 推近，12fps 合成 13 秒 960×540 循环视频 |
+| `detector.py` | 推理核心（两端共用） | 单例加载、线程锁串行推理、EXIF/RGB 处理、统一输出结构、中文标签画框、base64 |
+| `camera.py` | 摄像头/视频流实时监控 | 三类视频源解析与打开（本机/RTSP/视频文件）、后台取帧线程、报警判定与冷却去抖、抓拍与 JSONL 日志、报警后调用 `notify.notify_alarm()`、MJPEG 生成、断线重连、CLI 预览 |
+| `notify.py` | 报警通知（邮件/短信） | 读取 `notify_config.json` + 环境变量；SMTP 邮件（HTML 正文 + 抓拍附件）、阿里云/Twilio/Webhook 短信、演练模式预览、异步队列与节流、发送历史、`get_notifier()/notify_alarm()/send_test_notification()` |
+| `api.py` | Flask JSON 服务 | 检测/批量/base64/健康检查/模型信息路由，摄像头启动/停止/状态/流/帧/事件路由，通知状态与测试路由，统一错误结构，Waitress 托管 |
+| `webui.py` | Gradio WebUI | 四个标签页、事件绑定、结果 HTML 卡片、摄像头轮询与报警展示、通知渠道面板与测试通知按钮、指标渲染、自定义 CSS |
+| `app.py` | 启动器 | all/api/webui 模式、端口检查、后台线程启动 Flask、异常退出清理 |
+| `start_*.bat` | Windows 启动脚本 | 定位项目 Python 环境并启动对应模式 |
+| `tests/test_api.py` | 接口单测 | 11 个用例覆盖正常与异常分支 |
+| `tests/test_camera.py` | 摄像头模块单测 | 9 个用例：视频源解析、占位图、非法参数、视频源检测/报警/去抖、报警通知钩子、摄像头 API 路由与 409 |
+| `tests/test_notify.py` | 报警通知单测 | 14 个用例：配置与环境变量、邮件/短信发送与失败、阿里云签名、Webhook/Twilio、演练模式、队列节流、通知接口 |
+| `tests/webui_smoke.py` | 浏览器冒烟测试 | Playwright + Edge 验证单图、批量、模型页并截图 |
+| `tests/webui_camera_smoke.py` | 摄像头页浏览器测试 | 载入演示视频 → 开始监控 → 报警卡/画面/事件/抓拍 → 停止监控，生成 `webui_camera.png` |
+
+### 10.3 一次 WebUI 单图检测发生了什么
+
+1. 上传/点样例 → Gradio 触发 `webui.py: run_single()`；
+2. `run_single()` 调用 `detector.py: get_detector().detect_and_annotate()`；
+3. `detector.py` 读图、校验阈值、加锁调用 YOLO26、按置信度排序生成 `detections[]`、`annotate_image()` 画红框和“烟头 0.97”标签；
+4. 结果返回 `webui.py`：`result_summary()` 生成预警卡 HTML，`_single_df()` 生成明细表，`_public_result()` 去掉大字段后给 JSON 面板；
+5. Gradio 更新右侧结果图、预警卡、表格与 JSON；点击“开始检测”与 Flask `/api/detect` 走的是同一个检测函数。
+
+### 10.4 摄像头监控一次报警发生了什么
+
+1. 在「摄像头监控」Tab 填视频源（`0` = 本机摄像头、`rtsp://…` 或本地视频路径）、置信度阈值与推理尺寸 `imgsz` 并点击「开始监控」→ `camera.py: start_camera()` 校验视频源与参数（非法直接返回错误卡），重置统计并启动 `camera-monitor` 后台线程；
+2. 线程循环 `cv2.VideoCapture.read()` 取帧：本机摄像头优先 DirectShow 并设 `buffersize=1`；网络流设置打开/读取超时 5 秒；视频文件可循环回放，并按文件 `CAP_PROP_FPS` 用 `next_tick += 1/fps` 精确节流，使演示/录像按原速回放；
+3. 每帧把 BGR 转 PIL 调用 `detector.detect(..., imgsz=640)`（统一复用 `detector.py` 的阈值校验、模型推理与结果结构），`annotate_image()` 画框，再加底部 `CAM 0 / LIVE 或 ALARM / FPS` 状态条并编码 JPEG 保存为最新画面；
+4. 报警判定：连续 `alarm_frames` 帧 `count > 0` 且距上次报警 ≥ `cooldown` 秒时触发；把当前带框画面写入 `outputs/camera_events/alarm_*.jpg`，追加 `events.jsonl` 与内存事件队列（最多 50 条）；
+5. 报警通知：事件落盘后调用 `notify.notify_alarm(event)`，先做节流判断（总开关、`min_count`、通知 `cooldown`、渠道是否就绪），满足则把事件放入后台队列，由 `notify-worker` 线程发送邮件（SMTP + 抓拍附件）和/或短信（阿里云 / Twilio / Webhook），结果写入 `outputs/notifications/history.jsonl` 与内存最近 50 条；该步骤完全异步，发送失败不影响报警与抓拍；
+6. 对外输出两路：Flask `GET /api/camera/stream` 生成 MJPEG 流（约 15fps，浏览器可直接打开），WebUI 通过 `gr.Timer(0.25)` 调用 `camera_poll_ui()` 拉取最新帧与通知面板（仅在帧序号/状态/事件/通知变化时更新组件）；
+7. 断流或网络异常：摄像头进入 `reconnecting`，每 2 秒重连一次；停止监控或退出程序时释放 `VideoCapture`；RTSP 密码在状态和事件日志中脱敏为 `***`。
+
+---
+
+## 十一、常见问题
+
+**Q1：为什么训练用 E 盘的 YOLO26 代码，部署却不需要？**  
+训练要求在原代码基础上完成，`train.py` 通过 `sys.path.insert(0, YOLO26_REPO)` 直接使用 `04_yolo26-master`；部署时 pip 安装的 `ultralytics>=8.4.200` 原生支持 YOLO26 且权重格式兼容，项目可脱离 E 盘运行。
+
+**Q2：`real_test` 为什么不给 mAP？**  
+该子集没有标注文件。只有图片时只能人工看带框结果，定量指标全部来自有标注的 val 200 张。
+
+**Q3：低配电脑能跑吗？**  
+推理可以在 CPU 上跑（`detector.py` 自动回退 `cpu`），只是速度变慢；训练建议 6GB 以上显存 GPU，内存紧张时把 `--workers` 设为 0 或 1、`--batch` 设为 4。
+
+**Q4：如何调阈值？**  
+WebUI 滑块或 API 的 `conf`/`iou`；默认 0.25/0.45。追求少误报调高 conf（如 0.4），怀疑漏检调低（如 0.1）复检。YOLO26 端到端输出默认不走 NMS，`iou` 主要用于兼容对照。
+
+**Q5：想用 YOLOv5 对照怎么办？**  
+原 `03_yolov5-master` 代码保持未改动；本项目选择 YOLO26 并在其基础上实现训练与部署。若要对照，可按同样数据 yaml 在 v5 目录训练后替换 `models/best.pt`，但需同步调整 `detector.py` 的推理兼容性。
+
+**Q6：摄像头怎么接？本机摄像头打开但画面是黑的怎么办？**  
+WebUI「摄像头监控」Tab 视频源填 `0`（或 `1`、`2`…）即可用本机摄像头；网络摄像头填厂商 RTSP 地址（海康常见 `rtsp://用户名:密码@IP:554/Streaming/Channels/101`，大华 `rtsp://用户名:密码@IP:554/cam/realmonitor?channel=1&subtype=0`），视频文件直接填路径；无摄像头时点「载入演示视频」使用 `assets/camera_demo.mp4`。若本机摄像头能打开但帧全黑（亮度均值接近 15/16），通常是镜头被物理遮挡、笔记本隐私滑块关闭或 Windows 相机隐私权限未允许桌面应用访问，打开遮挡/权限后重试即可，也可用 RTSP 或视频文件验证检测与报警链路。
+
+**Q7：实时画面在 WebUI 里只有约 4fps，正常吗？**  
+正常。WebUI 为兼容 `webui` 单独启动模式，采用 0.25 秒轮询预览；后台处理速度取决于视频源：本机摄像头/RTSP 来一帧处理一帧（`imgsz=640` 时每帧约 20–40 ms + 画框编码，约 15–20 FPS），本地视频文件则按自身帧率回放（演示视频 12fps 即约 12 FPS），报警判定和抓拍不受影响。需要 15fps 流畅画面或对接第三方大屏时，使用 `all`/`api` 模式并访问 `http://127.0.0.1:5000/api/camera/stream`（MJPEG 流），可直接放进 `<img>` 或 VLC/浏览器。
+
+**Q8：微调权重和基线权重怎么切换？现在用的是哪个？**  
+当前 `models/best.pt` 已经是微调权重（与 `models/best_finetune.pt` 相同），基线权重备份在 `models/best_baseline.pt`。两套权重结构相同、单类别 `cig_butt`，可直接互换：
+- 回到基线：`copy models\best_baseline.pt models\best.pt`，再运行 `python evaluate.py`（默认 `--name cig_butt_yolo26n --train-dir runs/train/cig_butt_yolo26n`）和 `python predict_demo.py` 刷新指标与图表；
+- 换回微调：`copy models\best_finetune.pt models\best.pt`，再运行 `python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0` 和 `python predict_demo.py`。
+切换后重启服务生效（`detector.py` 启动时按 `models/best.pt` 加载）。
+
+**Q9：外部数据微调为什么原始验证集指标会略降？**  
+外部数据（真实街景、密集烟头、大图切块）分布与课程原始数据差异很大，微调是在“原始数据近乎满分”与“真实复杂场景泛化”之间做权衡。评估时同时看原始 val 与外部 val/test 两组指标：原始 val 轻微波动（仍在 0.99+ / 0.88+ 量级）换取外部场景 mAP50 大幅提升，属于预期行为；是否切换权重以两组指标的综合权衡为准。
+
+**Q10：报警后怎么发邮件/短信？没收到怎么排查？**  
+编辑项目根目录 `notify_config.json`：邮件填 `email.smtp_host/username/password（SMTP 授权码）/from/to` 并把 `email.enabled` 设为 `true`；短信填 `sms.provider`（`aliyun` / `twilio` / `webhook`）对应参数与 `sms.to`，把 `sms.enabled` 设为 `true`，改完**重启服务**。排查顺序：① WebUI「摄像头监控」页的「报警通知」面板看渠道状态是否显示“配置不完整：缺少 …”，点「发送测试通知」看具体报错（同 `POST /api/notify/test`）；② 看 `outputs/notifications/history.jsonl` 或 `GET /api/notify/status` 的 `last/recent` 里的失败原因（常见：QQ 邮箱没开 SMTP 或用了登录密码而非授权码、阿里云短信模板/签名未审核、`cooldown` 还没过）；③ 还没有真实账号时先把 `dry_run` 设为 `true`，看 `outputs/notifications/preview/` 是否生成 `.eml`/`.json`；④ 确认报警本身已触发（状态卡显示“检测到烟头”、`alarm_count > 0`），且 `notify_config.json` 的 `enabled` 为 `true`、`count >= min_count`。
+
+---
+
+## 十二、交付物清单
+
+- 可运行项目：`烟头智能检测系统/`（含转换后数据集、模型、训练/评估产物、API、WebUI、摄像头监控、测试）
+- 部署权重与指标：`models/best.pt`（= 微调权重）、`models/model_info.json`；微调与基线权重存档：`models/best_finetune.pt`、`models/best_baseline.pt`；对比指标：`models/finetune_eval.json`
+- 外部真实数据（微调用）：`dataset_external/`（含 `SOURCES.md` 来源与许可、`manifest.csv` 逐图来源、可删不影响原始流程）
+- 摄像头演示视频：`assets/camera_demo.mp4`（`make_demo_video.py` 可重制）；实时监控代码 `camera.py`；报警抓拍与事件示例 `outputs/camera_events/`
+- 报警通知：`notify.py`、`notify_config.json`、`notify_config.example.json`、`tests/test_notify.py`；通知记录与演练预览运行后生成 `outputs/notifications/`（`history.jsonl`、`preview/`）
+- 训练/验证证据：`runs/train/cig_butt_yolo26n/`、`runs/finetune/cig_butt_yolo26n_ft/`、`runs/val/cig_butt_yolo26n/`、`runs/val/cig_butt_yolo26n_ft/`
+- 可视化与截图：`docs/images/`（当前部署权重曲线与 UI 截图）、`docs/images/baseline/`（基线曲线与 real_test 总览）、`docs/predictions/`
+- 文档：`README.md`、`docs/业务流程与代码说明.md`
+- 一键启动：`start_all.bat`（Flask 5000 + Gradio 7860）
+- 轻量代码包：`dist/烟头智能检测系统_code.zip`（代码 + 权重 + 文档，不含重复的 264MB 图片副本，可用 `prepare_dataset.py --fresh` 重建数据）

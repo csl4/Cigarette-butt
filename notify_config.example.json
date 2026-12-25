@@ -1,0 +1,47 @@
+{
+  "_说明": "烟头检测系统报警通知配置。复制本文件为 notify_config.json 后按需填写；修改后需重启服务生效。环境变量（如 NOTIFY_ENABLED、SMTP_HOST、SMS_PROVIDER 等）可覆盖本文件，详见 README 第 6.6 节。",
+  "enabled": true,
+  "dry_run": false,
+  "cooldown": 60,
+  "min_count": 1,
+  "email": {
+    "_说明": "邮件通知：QQ 邮箱 smtp.qq.com:465(ssl)、163 邮箱 smtp.163.com:465(ssl)、企业微信邮箱 smtp.exmail.qq.com:465(ssl)、Gmail smtp.gmail.com:587(starttls)。password 填邮箱的 SMTP 授权码，不是登录密码。",
+    "enabled": false,
+    "smtp_host": "smtp.qq.com",
+    "smtp_port": 465,
+    "security": "ssl",
+    "username": "",
+    "password": "",
+    "from": "",
+    "to": [],
+    "subject_prefix": "[烟头检测报警]",
+    "timeout": 10
+  },
+  "sms": {
+    "_说明": "短信通知：provider 可选 aliyun（阿里云短信，需先申请签名与模板）/ twilio（国际短信）/ webhook（通用 HTTP 网关，POST JSON: text/to/event）。to 为接收手机号列表，如 [\"13800000000\"]。",
+    "enabled": false,
+    "provider": "aliyun",
+    "to": [],
+    "aliyun": {
+      "access_key_id": "",
+      "access_key_secret": "",
+      "sign_name": "",
+      "template_code": "",
+      "region_id": "cn-hangzhou",
+      "template_param": {
+        "count": "{count}"
+      },
+      "endpoint": "https://dysmsapi.aliyuncs.com/"
+    },
+    "twilio": {
+      "account_sid": "",
+      "auth_token": "",
+      "from": ""
+    },
+    "webhook": {
+      "url": "",
+      "token": "",
+      "timeout": 10
+    }
+  }
+}

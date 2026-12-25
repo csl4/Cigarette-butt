@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+
+# Gradio 运行时缓存
+.gradio/
+gradio_cached_examples/
+flagged/
+
+# 本仓库为最小可执行版：本地完整工程副本与运行产物不入库
+/烟头智能检测系统/
+outputs/
+runs/
+dist/
+dataset_external/
+dataset/images/train/
+dataset/images/val/
+dataset/labels/
+dataset/finetune_train.txt
+models/best_baseline.pt
+models/best_finetune*.pt
+*.pt.tmp
+
+# 运行产物
+outputs/batch_*/
+outputs/*.tmp
+# 本地报警通知配置（含邮箱授权码 / 短信密钥，模板见 notify_config.example.json）
+notify_config.json
+runs/**/weights/last.pt
+runs/**/weights/epoch*.pt
+runs/train/smoke_test/
+*.log
+nul

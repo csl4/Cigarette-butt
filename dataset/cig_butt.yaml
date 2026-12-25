@@ -1,0 +1,9 @@
+# 烟头检测数据集（由 prepare_dataset.py 自动生成）
+path: E:/582104430/烟头智能检测系统/dataset
+train: images/train
+val: images/val
+test: images/test
+
+nc: 1
+names:
+  0: cig_butt

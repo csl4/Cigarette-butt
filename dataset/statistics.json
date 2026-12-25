@@ -1,0 +1,66 @@
+{
+  "source_dataset": "E:\\582104430\\计算机视觉\\05-拓展\\项目实战\\参考数据集\\烟头检测数据集",
+  "format": "YOLO detection (class cx cy w h, normalized)",
+  "splits": {
+    "train": {
+      "images": 2000,
+      "annotations": 2000,
+      "skipped_invalid_bboxes": 0,
+      "categories": {
+        "0": "cig_butt"
+      },
+      "class_distribution": {
+        "cig_butt": 2000
+      },
+      "annotations_per_image": {
+        "1": 2000
+      },
+      "bbox_pixels": {
+        "width": {
+          "min": 16.0,
+          "median": 65.0,
+          "max": 209.0
+        },
+        "height": {
+          "min": 16.0,
+          "median": 66.0,
+          "max": 213.0
+        }
+      }
+    },
+    "val": {
+      "images": 200,
+      "annotations": 200,
+      "skipped_invalid_bboxes": 0,
+      "categories": {
+        "0": "cig_butt"
+      },
+      "class_distribution": {
+        "cig_butt": 200
+      },
+      "annotations_per_image": {
+        "1": 200
+      },
+      "bbox_pixels": {
+        "width": {
+          "min": 18.0,
+          "median": 63.0,
+          "max": 155.0
+        },
+        "height": {
+          "min": 18.0,
+          "median": 63.0,
+          "max": 158.0
+        }
+      }
+    },
+    "test": {
+      "images": 10,
+      "annotations": 0,
+      "note": "real_test 真实场景图片，无公开标注，仅用于定性测试与 WebUI 示例"
+    }
+  },
+  "yaml": "E:\\582104430\\烟头智能检测系统\\dataset\\cig_butt.yaml",
+  "total_labeled_images": 2200,
+  "total_annotations": 2200
+}

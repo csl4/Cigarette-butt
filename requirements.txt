@@ -1,0 +1,16 @@
+# 烟头检测系统运行依赖（在已验证环境 Python 3.11 + CUDA 12.6 下测试通过）
+# 说明：ultralytics 需 >= 8.4.200 才原生支持 YOLO26；训练脚本会优先复用
+#       E:/.../04_yolo26-master 中的源码，部署时使用本包提供的同版本内核。
+ultralytics>=8.4.200
+torch>=2.2
+torchvision>=0.17
+Flask>=3.0
+Flask-Cors>=4.0
+gradio>=6.0
+waitress>=3.0
+Pillow>=10.0
+numpy>=1.26
+pandas>=2.0
+PyYAML>=6.0
+requests>=2.31
+opencv-python>=4.8
