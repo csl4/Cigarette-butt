@@ -31,6 +31,7 @@ from config import (
     CAMERA_IMGSZ,
     DEFAULT_CONF,
     DEFAULT_IOU,
+    display_host,
     MODEL_INFO_FILE,
     OUTPUT_DIR,
     PROJECT_ROOT,
@@ -586,7 +587,7 @@ def render_model_info(info: dict) -> str:
 
 
 def render_api_docs(info: dict) -> str:
-    base = f"http://{API_HOST}:{API_PORT}"
+    base = f"http://{display_host(API_HOST)}:{API_PORT}"
     return f"""
     <div class="section-head" style="margin-top:6px;">
       <div class="section-no">API</div>
@@ -1124,7 +1125,7 @@ def build_demo(info: dict | None = None) -> tuple[gr.Blocks, gr.Theme]:
                         )
                         gr.HTML(
                             f'<div class="cam-live-tip">'
-                            f'<span class="cam-chip">流畅实时流 <b>{API_HOST}:{API_PORT}/api/camera/stream</b></span>'
+                            f'<span class="cam-chip">流畅实时流 <b>{display_host(API_HOST)}:{API_PORT}/api/camera/stream</b></span>'
                             f'<span class="cam-chip">需 Flask API 同时运行（all / api 模式）</span>'
                             f'</div>'
                         )
@@ -1200,7 +1201,7 @@ def launch_webui(host: str = WEBUI_HOST, port: int = WEBUI_PORT, inbrowser: bool
     demo, theme = build_demo(info)
     demo.queue(default_concurrency_limit=2)
     allowed = [str(PROJECT_ROOT), str(OUTPUT_DIR), str(SAMPLES_DIR), str(PROJECT_ROOT / "docs")]
-    print(f"[Gradio WebUI] http://{host}:{port}")
+    print(f"[Gradio WebUI] http://{display_host(host)}:{port}")
     return demo.launch(
         server_name=host,
         server_port=port,

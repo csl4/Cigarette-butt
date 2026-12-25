@@ -32,6 +32,7 @@ from config import (
     DEFAULT_CONF,
     DEFAULT_IMGSZ,
     DEFAULT_IOU,
+    display_host,
     MODEL_PATH,
     OUTPUT_DIR,
     PROJECT_ROOT,
@@ -273,7 +274,7 @@ def create_api_app() -> Flask:
                     "GET /api/notify/status": "查看报警通知（邮件/短信）渠道配置与发送记录",
                     "POST /api/notify/test": "发送一条测试通知，验证邮件/短信渠道是否可用",
                 },
-                "quick_example": "curl -X POST -F \"image=@test.jpg\" -F \"conf=0.25\" http://127.0.0.1:5000/api/detect",
+                "quick_example": f"curl -X POST -F \"image=@test.jpg\" -F \"conf=0.25\" http://{display_host(API_HOST)}:{API_PORT}/api/detect",
             }
         )
 

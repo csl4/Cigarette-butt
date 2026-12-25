@@ -40,10 +40,120 @@ BOX_COLOR_HEX = "#E62E2E"
 # ---------------------------------------------------------------------------
 # 服务端口
 # ---------------------------------------------------------------------------
-API_HOST = os.getenv("API_HOST", "127.0.0.1")
+# 默认监听所有网卡（0.0.0.0）：`python app.py` 启动后局域网内其他电脑/手机即可访问；
+# 只想本机访问时用环境变量覆盖，如 API_HOST=127.0.0.1 WEBUI_HOST=127.0.0.1。
+API_HOST = os.getenv("API_HOST", "0.0.0.0")
 API_PORT = int(os.getenv("API_PORT", "5000"))
-WEBUI_HOST = os.getenv("WEBUI_HOST", "127.0.0.1")
+WEBUI_HOST = os.getenv("WEBUI_HOST", "0.0.0.0")
 WEBUI_PORT = int(os.getenv("WEBUI_PORT", "7860"))
+
+_UNSPECIFIED_HOSTS = ("0.0.0.0", "::", "", "localhost")
+_LAN_IP_CACHE: dict[str, str] = {}
+
+
+def _lan_ip_via_windows_api() -> str:
+    """用 iphlpapi.GetAdaptersInfo（纯 ctypes，不依赖系统语言/外部进程）找有默认网关的网卡 IPv4。"""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class IP_ADDR_STRING(ctypes.Structure):
+            pass
+
+        IP_ADDR_STRING._fields_ = [
+            ("Next", ctypes.POINTER(IP_ADDR_STRING)),
+            ("IpAddress", ctypes.c_char * 16),
+            ("IpMask", ctypes.c_char * 16),
+            ("Context", wintypes.DWORD),
+        ]
+
+        class IP_ADAPTER_INFO(ctypes.Structure):
+            pass
+
+        IP_ADAPTER_INFO._fields_ = [
+            ("Next", ctypes.POINTER(IP_ADAPTER_INFO)),
+            ("ComboIndex", wintypes.DWORD),
+            ("AdapterName", ctypes.c_char * 260),
+            ("Description", ctypes.c_char * 132),
+            ("AddressLength", wintypes.UINT),
+            ("Address", ctypes.c_ubyte * 8),
+            ("Index", wintypes.DWORD),
+            ("Type", wintypes.UINT),
+            ("DhcpEnabled", wintypes.UINT),
+            ("CurrentIpAddress", ctypes.POINTER(IP_ADDR_STRING)),
+            ("IpAddressList", IP_ADDR_STRING),
+            ("GatewayList", IP_ADDR_STRING),
+            ("DhcpServer", IP_ADDR_STRING),
+            ("HaveWins", wintypes.BOOL),
+            ("PrimaryWinsServer", IP_ADDR_STRING),
+            ("SecondaryWinsServer", IP_ADDR_STRING),
+            ("LeaseObtained", ctypes.c_longlong),
+            ("LeaseExpires", ctypes.c_longlong),
+        ]
+
+        iphlpapi = ctypes.windll.iphlpapi
+        size = wintypes.ULONG(0)
+        ret = iphlpapi.GetAdaptersInfo(None, ctypes.byref(size))
+        if ret not in (0, 111):  # 111 = ERROR_BUFFER_OVERFLOW
+            return ""
+        if size.value == 0:
+            size.value = 8192
+        buf = ctypes.create_string_buffer(size.value)
+        ret = iphlpapi.GetAdaptersInfo(ctypes.cast(buf, ctypes.POINTER(IP_ADAPTER_INFO)), ctypes.byref(size))
+        if ret != 0:
+            return ""
+        node = ctypes.cast(buf, ctypes.POINTER(IP_ADAPTER_INFO))
+        candidates = []
+        while node:
+            info = node.contents
+            ip = info.IpAddressList.IpAddress.decode("ascii", "ignore").strip()
+            gw = info.GatewayList.IpAddress.decode("ascii", "ignore").strip()
+            if ip and gw and gw != "0.0.0.0" and not ip.startswith("127.") and not ip.startswith("169.254."):
+                candidates.append(ip)
+            node = info.Next
+        # 优先常见家用/办公网段 192.168.x.x
+        for pref in ("192.168.", "10.", "172."):
+            for c in candidates:
+                if c.startswith(pref):
+                    return c
+        return candidates[0] if candidates else ""
+    except Exception:
+        return ""
+
+
+def detect_lan_ip() -> str:
+    """探测本机局域网 IPv4（有默认网关且已连接的网卡），仅用于展示可访问地址；失败返回空串。"""
+    if "ip" in _LAN_IP_CACHE:
+        return _LAN_IP_CACHE["ip"]
+    ip = _lan_ip_via_windows_api()
+    if not ip:
+        try:
+            import subprocess
+
+            cmd = (
+                "Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -ne $null "
+                "-and $_.NetAdapter.Status -eq 'Up' } | ForEach-Object { $_.IPv4Address.IPAddress } "
+                "| Select-Object -First 1"
+            )
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", cmd],
+                capture_output=True, text=True, timeout=8, errors="ignore",
+            )
+            out = (proc.stdout or "").strip()
+            ip = out.splitlines()[0].strip() if out else ""
+        except Exception:
+            ip = ""
+    if not ip or ip.startswith("127.") or ":" in ip:
+        ip = ""
+    _LAN_IP_CACHE["ip"] = ip
+    return ip
+
+
+def display_host(host: str) -> str:
+    """把监听地址换算为对外展示/可访问的地址：0.0.0.0 等通配地址替换为本机局域网 IP。"""
+    if host in _UNSPECIFIED_HOSTS:
+        return detect_lan_ip() or "127.0.0.1"
+    return host
 
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
 SAMPLES_DIR = PROJECT_ROOT / "assets" / "samples"

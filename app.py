@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
 """项目统一启动入口。
 
+默认监听 0.0.0.0：`python app.py` 启动后，本机与同一局域网内的其他电脑/手机都能访问
+（WebUI http://<本机局域网IP>:7860，API http://<本机局域网IP>:5000）。
+
 用法：
     python app.py                         # 同时启动 Flask JSON API(5000) 与 Gradio WebUI(7860)
     python app.py --mode api              # 只启动 Flask JSON API
     python app.py --mode webui            # 只启动 Gradio WebUI
     python app.py --mode all --no-browser # 不自动打开浏览器
+    python app.py --api-host 127.0.0.1 --webui-host 127.0.0.1   # 仅本机访问
 """
 from __future__ import annotations
 
@@ -16,8 +20,16 @@ import threading
 import time
 from pathlib import Path
 
-from config import API_HOST, API_PORT, WEBUI_HOST, WEBUI_PORT
+from config import API_HOST, API_PORT, WEBUI_HOST, WEBUI_PORT, display_host
 from detector import get_detector
+
+
+def _access_line(label: str, host: str, port: int) -> str:
+    """生成启动日志里的访问地址：监听通配地址时给出局域网地址并附本机地址。"""
+    shown = display_host(host)
+    if host in ("0.0.0.0", "::", ""):
+        return f"[启动] {label} -> http://{shown}:{port}   （局域网可访问；本机也可用 http://127.0.0.1:{port}）"
+    return f"[启动] {label} -> http://{shown}:{port}"
 
 
 def _port_in_use(host: str, port: int) -> bool:
@@ -59,8 +71,8 @@ def main() -> None:
     if args.mode == "api":
         from api import app
 
-        print(f"[启动] Flask JSON API -> http://{args.api_host}:{args.api_port}")
-        print(f"[启动] 健康检查       -> http://{args.api_host}:{args.api_port}/health")
+        print(_access_line("Flask JSON API", args.api_host, args.api_port))
+        print(_access_line("健康检查      ", args.api_host, args.api_port) + "/health")
         try:
             from waitress import serve
 
@@ -72,7 +84,7 @@ def main() -> None:
     if args.mode == "webui":
         from webui import launch_webui
 
-        print(f"[启动] Gradio WebUI  -> http://{args.webui_host}:{args.webui_port}")
+        print(_access_line("Gradio WebUI ", args.webui_host, args.webui_port))
         launch_webui(host=args.webui_host, port=args.webui_port, inbrowser=not args.no_browser)
         return
 
@@ -96,9 +108,9 @@ def main() -> None:
     api_thread = threading.Thread(target=server_runner, name="flask-api", daemon=True)
     api_thread.start()
     print("=" * 72)
-    print(f"[启动] Flask JSON API -> http://{args.api_host}:{args.api_port}")
-    print(f"[启动] 健康检查       -> http://{args.api_host}:{args.api_port}/health")
-    print(f"[启动] Gradio WebUI  -> http://{args.webui_host}:{args.webui_port}")
+    print(_access_line("Flask JSON API", args.api_host, args.api_port))
+    print(_access_line("健康检查      ", args.api_host, args.api_port) + "/health")
+    print(_access_line("Gradio WebUI ", args.webui_host, args.webui_port))
     print("[提示] 按 Ctrl+C 停止服务")
     print("=" * 72)
     try:
