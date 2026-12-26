@@ -53,7 +53,10 @@ def main():
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--splits", default="train,val,test")
+    ap.add_argument("--out-dir", default=str(OUT))
     args = ap.parse_args()
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     cand_path = OUT / "candidates.json"
     cand = {Path(r["image"]).stem: r for r in json.loads(cand_path.read_text(encoding="utf-8"))} if cand_path.exists() else {}
@@ -112,10 +115,9 @@ def main():
                for k, v in buckets.items()}
     report = {"weights": args.weights, "imgsz": args.imgsz, "conf": args.conf,
               "buckets": summary, "per_image": per_image}
-    OUT.mkdir(exist_ok=True)
-    (OUT / "diag.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "diag.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     hard.sort(key=lambda r: (-r["odd_ratio"], -r["miss_rate"]))
-    (OUT / "hard_cases.json").write_text(json.dumps(hard, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "hard_cases.json").write_text(json.dumps(hard, ensure_ascii=False, indent=2), encoding="utf-8")
     print("[分桶统计]", json.dumps(summary, ensure_ascii=False, indent=2))
     print(f"[难例] {len(hard)} 张（有漏检且 odd_ratio>=0.05 或漏检>=2 框）")
 
@@ -138,8 +140,8 @@ def main():
                     x2, y2 = (cx + bw / 2) * iw * sx + ox, (cy + bh / 2) * ih * sy + oy
                     d.rectangle([x1, y1, x2, y2], outline="red" if gi in r["misses"] else "lime", width=2)
                 d.text((ox, oy + ch - 26), f"odd={r['odd_ratio']:.2f} miss={len(r['misses'])}/{r['gt']} {r['stem'][:16]}", fill="black")
-        canvas.save(OUT / "hard_preview.jpg", quality=90)
-        print("[预览]", OUT / "hard_preview.jpg")
+        canvas.save(out_dir / "hard_preview.jpg", quality=90)
+        print("[预览]", out_dir / "hard_preview.jpg")
 
 
 if __name__ == "__main__":
