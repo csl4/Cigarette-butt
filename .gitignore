@@ -37,3 +37,8 @@ runs/**/weights/epoch*.pt
 runs/train/smoke_test/
 *.log
 nul
+
+# 本地 HTTPS 临时证书（含私钥，不入库；python make_cert.py 重新生成）
+certs/
+# 真实异色难例筛选与诊断产物（本地生成）
+dataset_real_color/

@@ -61,6 +61,7 @@
 ├── select_aug_weight.py           # 温和增强逐轮权重联合挑选（外部真实 val + 原始 val + 温和异色 val）
 ├── make_weight_soup.py            # v1 与温和增强权重线性插值融合（model soup）并搜最佳比例
 ├── make_demo_video.py             # 用 real_test 真实照片生成平滑推近的摄像头演示视频
+├── make_cert.py                   # 生成局域网 HTTPS 临时证书（certs/fullchain.crt + server.key + rootCA.crt）
 ├── requirements.txt
 ├── dataset/                       # 转换后的数据（264MB 左右）
 │   ├── cig_butt.yaml
@@ -88,6 +89,7 @@
 │   └── val/cig_butt_yolo26n/      # PR/F1/混淆矩阵/验证预测批次图
 ├── assets/samples/                # WebUI 示例图（6 张别名 + 原始 10 张）
 ├── assets/camera_demo.mp4         # 无摄像头时「载入演示视频」的一键演示视频（6 场景 960x540@12fps）
+├── certs/                         # 本地 HTTPS 临时证书（make_cert.py 生成，已在 .gitignore）
 ├── docs/
 │   ├── 业务流程与代码说明.md
 │   ├── images/                    # 标注样例、训练曲线、PR、混淆矩阵、真实场景预测、UI 截图
@@ -125,7 +127,7 @@ pip install -r requirements.txt
 
 ### 4.2 一键启动（推荐）
 
-双击 `start_all.bat`，或在项目目录执行：
+在项目目录执行：
 
 ```bash
 python app.py
@@ -133,8 +135,9 @@ python app.py
 
 启动后默认监听 `0.0.0.0`，本机与同一局域网的其他电脑 / 手机都可以直接访问（启动日志会打印自动探测到的本机局域网地址）：
 
-- Gradio WebUI：本机 <http://127.0.0.1:7860>，局域网 `http://<本机IP>:7860`（例如 `http://192.168.0.241:7860`）
+- Gradio WebUI：本机 <http://127.0.0.1:7860>，局域网 `http://<本机IP>:7860`（例如 `http://192.168.15.140:7860`）
 - Flask JSON API：本机 <http://127.0.0.1:5000>，局域网 `http://<本机IP>:5000`，健康检查 `/health`
+- **HTTPS**：`certs/` 下存在证书时上述地址自动变为 `https://`（用于局域网网页调用摄像头，见 4.2.2）
 
 首次启动若弹出 Windows 防火墙提示，勾选“专用网络”并点“允许访问”即可。
 
@@ -151,7 +154,7 @@ python app.py --mode all --no-browser --api-port 5001 --webui-port 7861
 `python app.py` 默认就监听 `0.0.0.0:5000` 与 `0.0.0.0:7860`，**不需要任何额外脚本或参数**：
 
 1. 在项目目录执行 `python app.py` 启动。
-2. 启动日志会打印自动探测到的本机局域网地址，例如 `http://192.168.0.241:7860`，同 Wi‑Fi / 同路由器的其他电脑或手机用浏览器直接打开即可；WebUI 的 API 接口说明页和摄像头“流畅实时流”地址也会自动显示成局域网 IP（如 `http://192.168.0.241:5000/...`）。
+2. 启动日志会打印自动探测到的本机局域网地址，例如 `http://192.168.15.140:7860`，同 Wi‑Fi / 同路由器的其他电脑或手机用浏览器直接打开即可；WebUI 的 API 接口说明页和摄像头“流畅实时流”地址也会自动显示成局域网 IP（如 `http://192.168.15.140:5000/...`）。
 3. **防火墙**：Windows 首次弹出“Windows Defender 防火墙已阻止此应用的部分功能”时，勾选“专用网络”并点“允许访问”。若已点过取消或没有弹窗，以管理员身份打开 CMD 执行一次即可（之后不再需要任何脚本）：
    ```
    netsh advfirewall firewall add rule name="CigaretteButt 5000/7860 - LAN" dir=in action=allow protocol=TCP localport=5000,7860 remoteip=localsubnet profile=any enable=yes
@@ -160,6 +163,19 @@ python app.py --mode all --no-browser --api-port 5001 --webui-port 7861
 只允许本机访问（回到旧行为）：`python app.py --api-host 127.0.0.1 --webui-host 127.0.0.1`，或设置环境变量 `API_HOST=127.0.0.1`、`WEBUI_HOST=127.0.0.1`。
 
 注意：5000 对局域网开放后，同网段设备可调用 `/api/camera/*`、`/api/notify/test` 等接口（测试通知会真实发邮件 / 短信），建议只在可信的局域网内使用。
+
+#### 4.2.2 HTTPS 临时证书（局域网网页调用摄像头）
+
+浏览器只允许 `localhost` 或 HTTPS 页面调用摄像头（`getUserMedia`）；其他电脑 / 手机用 `http://<本机IP>:7860` 打开时「我的摄像头」会被浏览器拦截。项目内置自签证书脚本：
+
+```bash
+python make_cert.py      # 生成 certs/：含 192.168.15.140、当前局域网 IP、127.0.0.1、localhost 的证书（有效期 365 天）
+python app.py            # 检测到 certs/fullchain.crt + certs/server.key 后自动改用 HTTPS
+```
+
+- 访问地址变为 `https://<本机IP>:7860` 与 `https://<本机IP>:5000`；首次打开浏览器会提示「您的连接不是私密连接」，点「高级 → 继续前往」即可（WebUI 与 API 端口各需确认一次）。
+- 想彻底消除警告：双击 `certs/rootCA.crt` 安装到「受信任的根证书颁发机构」（本地计算机），重启浏览器。
+- 证书有效期 365 天，IP 变化后重新执行 `python make_cert.py` 重签；临时关闭 HTTPS：`set APP_HTTPS=0 && python app.py` 或删除 `certs/`；证书目录已在 `.gitignore`，不会入库。
 
 ### 4.3 从零复现
 
@@ -217,9 +233,9 @@ python make_demo_video.py                # 由 real_test 真实照片生成 960x
 
 **路线 A：多台电脑 / 手机各用「自己的摄像头」（我的摄像头）**
 
-服务器只跑模型，每台设备用访问者本机的摄像头：浏览器打开 `http://<服务器地址>:7860` →「摄像头监控」Tab 顶部「我的摄像头」→ 点「开启我的摄像头」→ 浏览器请求摄像头权限，前端每约 200ms 截一帧 `POST` 到同机 API `/api/detect` → 回传带框画面、当前检出数、置信度与连续检出帧；连续 `连续报警帧数`（默认 3 帧）检出即页面报警，并把带框抓拍 `POST /api/camera/client-alarm` 到服务器：保存到 `outputs/camera_events/`、写入事件表与抓拍画廊、按 `cooldown` 去抖后推送邮件 / 短信通知。每台设备互不影响（服务端按客户端 IP 各自冷却）。
+服务器只跑模型，每台设备用访问者本机的摄像头：浏览器打开 `https://<服务器地址>:7860`（先按 4.2.2 生成证书；未启用 HTTPS 时用 `http://` 并参考下面的兜底方案）→「摄像头监控」Tab 顶部「我的摄像头」→ 点「开启我的摄像头」→ 浏览器请求摄像头权限，前端每约 200ms 截一帧 `POST` 到同机 API `/api/detect` → 回传带框画面、当前检出数、置信度与连续检出帧；连续 `连续报警帧数`（默认 3 帧）检出即页面报警，并把带框抓拍 `POST /api/camera/client-alarm` 到服务器：保存到 `outputs/camera_events/`、写入事件表与抓拍画廊、按 `cooldown` 去抖后推送邮件 / 短信通知。每台设备互不影响（服务端按客户端 IP 各自冷却）。
 
-- 浏览器只允许 **`localhost` 或 HTTPS** 页面直接开摄像头。若用 `http://<本机IP>:7860` 访问并提示无法调用摄像头：在**那台设备**的 Chrome 地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`（Edge 为 `edge://flags/`），把页面地址（如 `http://192.168.0.241:7860`，面板底部会显示当前地址）填入并选 Enabled 后重启浏览器；手机等不便改设置的设备直接用「手机拍照检测」（调用系统相机拍照，同样走检测 + 报警上报）。
+- 浏览器只允许 **`localhost` 或 HTTPS** 页面直接开摄像头。**推荐启用 HTTPS**：项目目录执行 `python make_cert.py` 生成含本机 IP 的临时证书，再 `python app.py`，用 `https://<本机IP>:7860` 访问（首次点「高级 → 继续前往」，详见 4.2.2）。若仍用 `http://<本机IP>:7860`：在**那台设备**的 Chrome 地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`（Edge 为 `edge://flags/`），把页面地址填入并选 Enabled 后重启浏览器；手机等不便改设置的设备可直接用「手机拍照检测」（调用系统相机拍照，同样走检测 + 报警上报）。
 - 面板可调：置信度 conf、推理尺寸 imgsz（512/640/800）、连续报警帧数、报警冷却（秒）、检测间隔（毫秒）。
 
 **路线 B：服务端接视频源（本机摄像头 / RTSP / 本地视频）**
@@ -849,10 +865,11 @@ WebUI 滑块或 API 的 `conf`/`iou`；默认 0.25/0.45。追求少误报调高 
 
 **Q11：其他电脑 / 手机打开 WebUI 后，点「开启我的摄像头」提示无法调用摄像头或权限被拒？**  
 浏览器规定只有 `localhost` 或 HTTPS 页面才能直接用 `getUserMedia` 开摄像头，通过 `http://<本机IP>:7860` 打开会被浏览器禁止：
-1. 电脑端（Chrome）：在**那台电脑**地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`，把 WebUI 面板底部显示的当前页面地址（如 `http://192.168.0.241:7860`）填入并选 Enabled，重启浏览器后再点「开启我的摄像头」；Edge 用 `edge://flags/` 做同样设置。
-2. 手机端不想改 flags：点「手机拍照检测」，调用系统相机拍一张后自动上传检测，检出同样会报警并上报服务器（保存抓拍 + 邮件 / 短信通知）。
-3. 浏览器弹出摄像头权限提示时点「允许」；若之前点过拒绝，在地址栏左侧站点设置里把摄像头重新改为允许。
-4. 不要用 `file://` 打开页面，也不要通过未放行的端口访问；确保该设备能访问 `http://<本机IP>:7860` 且同机 `5000` API 正常（面板的检测请求发往同主机的 5000 端口，启动方式 `python app.py`）。
+1. **推荐用 HTTPS**：项目目录执行 `python make_cert.py` 生成自签临时证书（默认包含 `192.168.15.140`、当前局域网 IP、`127.0.0.1`、`localhost`），再 `python app.py`（检测到 `certs/` 下证书自动启用 HTTPS），用 `https://<本机IP>:7860` 访问；首次打开点「高级 → 继续前往」，WebUI 与 API 两个端口各确认一次。想彻底去掉警告：把 `certs/rootCA.crt` 安装到「受信任的根证书颁发机构」。IP 变化后重新执行 `python make_cert.py` 即可。
+2. 电脑端不想装证书（Chrome）：在**那台电脑**地址栏打开 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`，把 WebUI 面板底部显示的当前页面地址（如 `http://192.168.15.140:7860`）填入并选 Enabled，重启浏览器后再点「开启我的摄像头」；Edge 用 `edge://flags/` 做同样设置。
+3. 手机端不想改设置：点「手机拍照检测」，调用系统相机拍一张后自动上传检测，检出同样会报警并上报服务器（保存抓拍 + 邮件 / 短信通知）。
+4. 浏览器弹出摄像头权限提示时点「允许」；若之前点过拒绝，在地址栏左侧站点设置里把摄像头重新改为允许。
+5. 不要用 `file://` 打开页面，也不要通过未放行的端口访问；确保该设备能访问 `https://<本机IP>:7860` 且同机 `5000` API 正常（面板的检测请求发往同主机的 5000 端口，启动方式 `python app.py`）。
 
 ---
 

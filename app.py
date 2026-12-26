@@ -20,19 +20,60 @@ import threading
 import time
 from pathlib import Path
 
-from config import API_HOST, API_PORT, WEBUI_HOST, WEBUI_PORT, display_host
+from config import (
+    API_HOST,
+    API_PORT,
+    SSL_CERT_FILE,
+    SSL_KEY_FILE,
+    WEBUI_HOST,
+    WEBUI_PORT,
+    display_host,
+    https_enabled,
+    url_scheme,
+)
 from detector import get_detector
 
 
 def _access_line(label: str, host: str, port: int, path: str = "") -> str:
     """生成启动日志里的访问地址：监听通配地址时给出局域网地址并附本机地址。"""
+    scheme = url_scheme()
     shown = display_host(host)
     if host in ("0.0.0.0", "::", ""):
         return (
-            f"[启动] {label} -> http://{shown}:{port}{path}   "
-            f"（局域网可访问；本机也可用 http://127.0.0.1:{port}{path}）"
+            f"[启动] {label} -> {scheme}://{shown}:{port}{path}   "
+            f"（局域网可访问；本机也可用 {scheme}://127.0.0.1:{port}{path}）"
         )
-    return f"[启动] {label} -> http://{shown}:{port}{path}"
+    return f"[启动] {label} -> {scheme}://{shown}:{port}{path}"
+
+
+def _print_https_tip() -> None:
+    if https_enabled():
+        print(f"[HTTPS] 已启用临时证书: {SSL_CERT_FILE}")
+        print("[HTTPS] 浏览器首次访问会提示「不安全」，点「高级 -> 继续前往」即可正常使用摄像头")
+
+
+def _make_api_server(flask_app, host: str, port: int):
+    """创建 Flask API 服务器，返回 (runner, closer)。
+
+    Waitress 不支持 TLS，因此在 HTTPS 模式下改用 werkzeug 的多线程 TLS 服务器；
+    普通 HTTP 模式仍优先使用 Waitress。
+    """
+    if https_enabled():
+        from werkzeug.serving import make_server
+
+        srv = make_server(host, port, flask_app, threaded=True,
+                          ssl_context=(str(SSL_CERT_FILE), str(SSL_KEY_FILE)))
+        return srv.serve_forever, srv.shutdown
+    try:
+        from waitress import create_server
+
+        srv = create_server(flask_app, host=host, port=port, threads=8, ident="cigarette-butt-api")
+        return srv.run, srv.close
+    except ImportError:  # 兼容未安装 waitress 的环境
+        from werkzeug.serving import make_server
+
+        srv = make_server(host, port, flask_app, threaded=True)
+        return srv.serve_forever, srv.shutdown
 
 
 def _port_in_use(host: str, port: int) -> bool:
@@ -76,12 +117,15 @@ def main() -> None:
 
         print(_access_line("Flask JSON API", args.api_host, args.api_port))
         print(_access_line("健康检查      ", args.api_host, args.api_port, "/health"))
+        _print_https_tip()
+        server_runner, server_closer = _make_api_server(app, args.api_host, args.api_port)
         try:
-            from waitress import serve
-
-            serve(app, host=args.api_host, port=args.api_port, threads=8, ident="cigarette-butt-api")
-        except ImportError:
-            app.run(host=args.api_host, port=args.api_port, threaded=True, debug=False, use_reloader=False)
+            server_runner()
+        finally:
+            try:
+                server_closer()
+            except Exception:
+                pass
         return
 
     if args.mode == "webui":
@@ -91,29 +135,18 @@ def main() -> None:
         launch_webui(host=args.webui_host, port=args.webui_port, inbrowser=not args.no_browser)
         return
 
-    # all 模式：Flask(Waitress) 跑在后台线程，Gradio 占用主线程
+    # all 模式：Flask API 跑在后台线程，Gradio 占用主线程
     from api import app as flask_app
     from webui import launch_webui
 
-    try:
-        from waitress import create_server
-
-        server = create_server(flask_app, host=args.api_host, port=args.api_port, threads=8, ident="cigarette-butt-api")
-        server_runner = server.run
-        server_closer = server.close
-    except ImportError:  # 兼容未安装 waitress 的环境
-        from werkzeug.serving import make_server
-
-        legacy_server = make_server(args.api_host, args.api_port, flask_app, threaded=True)
-        server_runner = legacy_server.serve_forever
-        server_closer = legacy_server.shutdown
-
+    server_runner, server_closer = _make_api_server(flask_app, args.api_host, args.api_port)
     api_thread = threading.Thread(target=server_runner, name="flask-api", daemon=True)
     api_thread.start()
     print("=" * 72)
     print(_access_line("Flask JSON API", args.api_host, args.api_port))
     print(_access_line("健康检查      ", args.api_host, args.api_port, "/health"))
     print(_access_line("Gradio WebUI ", args.webui_host, args.webui_port))
+    _print_https_tip()
     print("[提示] 按 Ctrl+C 停止服务")
     print("=" * 72)
     try:

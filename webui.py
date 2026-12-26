@@ -32,10 +32,14 @@ from config import (
     DEFAULT_CONF,
     DEFAULT_IOU,
     display_host,
+    https_enabled,
     MODEL_INFO_FILE,
     OUTPUT_DIR,
     PROJECT_ROOT,
     SAMPLES_DIR,
+    SSL_CERT_FILE,
+    SSL_KEY_FILE,
+    url_scheme,
     WEBUI_HOST,
     WEBUI_PORT,
 )
@@ -631,7 +635,7 @@ def render_model_info(info: dict) -> str:
 
 
 def render_api_docs(info: dict) -> str:
-    base = f"http://{display_host(API_HOST)}:{API_PORT}"
+    base = f"{url_scheme()}://{display_host(API_HOST)}:{API_PORT}"
     return f"""
     <div class="section-head" style="margin-top:6px;">
       <div class="section-no">API</div>
@@ -1018,6 +1022,7 @@ def _client_camera_html() -> str:
         ("__API_HOST_SHOWN__", display_host(API_HOST)),
         ("__API_PORT_SHOWN__", str(API_PORT)),
         ("__WEBUI_PORT_SHOWN__", str(WEBUI_PORT)),
+        ("__SCHEME__", url_scheme()),
     ]
     html = r'''<div class="cc-card" id="cc-card">
   <div class="cc-head">
@@ -1057,7 +1062,7 @@ def _client_camera_html() -> str:
         <input id="cc-photo" type="file" accept="image/*" capture="environment" style="display:none">
       </div>
       <div class="cc-msg" id="cc-msg"></div>
-      <div class="cc-tip" id="cc-tip"><b>提示：</b>浏览器只允许 <code>localhost</code> 或 HTTPS 页面直接使用摄像头。其他电脑 / 手机用 <code>http://__API_HOST_SHOWN__:__WEBUI_PORT_SHOWN__</code> 访问时若提示无法调用摄像头：在该设备 Chrome 打开 <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>（Edge 为 <code>edge://flags/</code>），把 <code id="cc-origin">当前页面地址</code> 填入、选 Enabled 并重启浏览器即可；手机等不便改设置的设备可直接用「手机拍照检测」。</div>
+      <div class="cc-tip" id="cc-tip"><b>提示：</b>浏览器只允许 <code>localhost</code> 或 HTTPS 页面直接使用摄像头。用 <code>__SCHEME__://__API_HOST_SHOWN__:__WEBUI_PORT_SHOWN__</code> 访问即可直接开启（已生成临时 HTTPS 证书，首次访问点「高级 → 继续前往」）；若仍用 <code>http://</code> 访问：在该设备 Chrome 打开 <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>（Edge 为 <code>edge://flags/</code>），把 <code id="cc-origin">当前页面地址</code> 填入、选 Enabled 并重启浏览器即可；手机等不便改设置的设备可直接用「手机拍照检测」。</div>
     </div>
   </div>
   <video id="cc-video" playsinline muted autoplay style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
@@ -1564,12 +1569,24 @@ def build_demo(info: dict | None = None) -> tuple[gr.Blocks, gr.Theme]:
     return demo, theme
 
 
+def _ssl_kwargs() -> dict:
+    """HTTPS 模式下的 Gradio 启动参数（证书齐全时才启用）。"""
+    if https_enabled():
+        return {
+            "ssl_keyfile": str(SSL_KEY_FILE),
+            "ssl_certfile": str(SSL_CERT_FILE),
+            # 自签证书不被系统信任，跳过 Gradio 启动时的本地自检证书校验
+            "ssl_verify": False,
+        }
+    return {}
+
+
 def launch_webui(host: str = WEBUI_HOST, port: int = WEBUI_PORT, inbrowser: bool = False):
     info = get_model_info()
     demo, theme = build_demo(info)
     demo.queue(default_concurrency_limit=2)
     allowed = [str(PROJECT_ROOT), str(OUTPUT_DIR), str(SAMPLES_DIR), str(PROJECT_ROOT / "docs")]
-    print(f"[Gradio WebUI] http://{display_host(host)}:{port}")
+    print(f"[Gradio WebUI] {url_scheme()}://{display_host(host)}:{port}")
     return demo.launch(
         server_name=host,
         server_port=port,
@@ -1582,6 +1599,7 @@ def launch_webui(host: str = WEBUI_HOST, port: int = WEBUI_PORT, inbrowser: bool
         ssr_mode=False,
         footer_links=[],
         max_file_size="32mb",
+        **_ssl_kwargs(),
     )
 
 
@@ -1597,4 +1615,5 @@ if __name__ == "__main__":
         ssr_mode=False,
         footer_links=[],
         max_file_size="32mb",
+        **_ssl_kwargs(),
     )

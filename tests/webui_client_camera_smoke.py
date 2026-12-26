@@ -24,8 +24,15 @@ import time
 from pathlib import Path
 
 import cv2
+import numpy as np
 import requests
+import urllib3
 from playwright.sync_api import sync_playwright
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+# 自签 HTTPS 模式下 requests 默认会校验证书，这里统一跳过（本地冒烟测试）
+VERIFY = False
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SHOT_DIR = PROJECT_ROOT / "docs" / "images"
@@ -49,7 +56,7 @@ def _make_fake_y4m(path: Path, frames: int = 80, size: tuple[int, int] = (1280, 
     )
     if not samples:
         raise SystemExit("缺少 assets/samples 样例图，无法合成虚拟摄像头视频")
-    im = cv2.imread(str(samples[0]))
+    im = cv2.imdecode(np.fromfile(str(samples[0]), dtype=np.uint8), cv2.IMREAD_COLOR)
     if im is None:
         raise SystemExit(f"无法读取样例图: {samples[0]}")
     im = cv2.resize(im, size)
@@ -81,7 +88,7 @@ def main() -> int:
                     f"--use-file-for-fake-video-capture={y4m}",
                 ],
             )
-            page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            page = browser.new_page(viewport={"width": 1440, "height": 1000}, ignore_https_errors=True)
             page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text[:200]}") if m.type == "error" else None)
             page.on("pageerror", lambda e: errors.append(f"pageerror: {str(e)[:200]}"))
 
@@ -131,7 +138,7 @@ def main() -> int:
 
             print("[4/6] 校验服务端已收到浏览器端报警")
             time.sleep(0.6)
-            ev_body = requests.get(f"{API_URL}/api/camera/events?limit=10", timeout=10).json()
+            ev_body = requests.get(f"{API_URL}/api/camera/events?limit=10", timeout=10, verify=VERIFY).json()
             events = ev_body.get("data", {}).get("events", []) if ev_body.get("success") else []
             client_events = [e for e in events if e.get("source_type") == "client_browser"]
             assert client_events, f"服务端应出现 client_browser 报警事件，实际: {[e.get('source_type') for e in events]}"
@@ -139,9 +146,9 @@ def main() -> int:
             print("      事件:", ev.get("event_id"), "| 来源:", ev.get("source"), "| 客户端:", ev.get("client"),
                   "| count:", ev.get("count"), "| 抓拍:", ev.get("snapshot"))
             assert "snapshot_url" in ev, "事件应带抓拍 URL"
-            snap = requests.get(ev["snapshot_url"], timeout=10)
+            snap = requests.get(ev["snapshot_url"], timeout=10, verify=VERIFY)
             assert snap.status_code == 200 and snap.content[:2] == b"\xff\xd8", "报警抓拍图应可访问（JPEG）"
-            st = requests.get(f"{API_URL}/api/camera/status", timeout=10).json()["data"]
+            st = requests.get(f"{API_URL}/api/camera/status", timeout=10, verify=VERIFY).json()["data"]
             print("      服务端 client_alarm_count:", st.get("client_alarm_count"))
             assert int(st.get("client_alarm_count", 0)) >= 1
 

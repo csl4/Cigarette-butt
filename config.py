@@ -181,3 +181,22 @@ CAMERA_DEMO_VIDEO = PROJECT_ROOT / "assets" / "camera_demo.mp4"  # 无摄像头�
 # 也可用环境变量覆盖（NOTIFY_ENABLED、SMTP_HOST、SMS_PROVIDER 等，详见 notify.py）。
 NOTIFY_CONFIG_FILE = Path(os.getenv("NOTIFY_CONFIG_FILE", str(PROJECT_ROOT / "notify_config.json")))
 NOTIFY_SAMPLE_CONFIG_FILE = PROJECT_ROOT / "notify_config.example.json"
+
+# ---------------------------------------------------------------------------
+# HTTPS（可选，用于局域网网页调用摄像头 getUserMedia）
+# ---------------------------------------------------------------------------
+# 浏览器只允许 localhost 或 HTTPS 页面调用摄像头。运行 `python make_cert.py` 会在 certs/ 下
+# 生成包含本机 IP 的临时证书（fullchain.crt + server.key）；检测到这两个文件存在时，
+# Flask API 与 Gradio WebUI 自动改用 HTTPS（也可用环境变量指定其他证书，APP_HTTPS=0 关闭）。
+SSL_CERT_FILE = Path(os.getenv("WEBUI_SSL_CERT", str(PROJECT_ROOT / "certs" / "fullchain.crt")))
+SSL_KEY_FILE = Path(os.getenv("WEBUI_SSL_KEY", str(PROJECT_ROOT / "certs" / "server.key")))
+HTTPS_DISABLED = os.getenv("APP_HTTPS", "1").strip().lower() in ("0", "false", "no", "off")
+
+
+def https_enabled() -> bool:
+    """证书齐全且未被 APP_HTTPS=0 关闭时启用 HTTPS。"""
+    return (not HTTPS_DISABLED) and SSL_CERT_FILE.is_file() and SSL_KEY_FILE.is_file()
+
+
+def url_scheme() -> str:
+    return "https" if https_enabled() else "http"
