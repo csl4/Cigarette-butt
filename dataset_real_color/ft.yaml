@@ -1,0 +1,7 @@
+# 真实异色/偏色难例增量微调：原始 2000 + 温和增强 2000 + 外部 train 1978 + 真实难例过采样
+path: E:/582104430/烟头智能检测系统
+train: dataset_real_color/train_list.txt
+val: dataset/images/val
+nc: 1
+names:
+  0: cig_butt

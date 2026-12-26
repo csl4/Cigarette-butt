@@ -1,0 +1,27 @@
+{
+  "old": "dataset_real_color/diag.json",
+  "new": "dataset_real_color/eval_realcolor/diag.json",
+  "buckets": [
+    {
+      "bucket": "<0.05",
+      "boxes": 3244,
+      "old_recall": 0.664,
+      "new_recall": 0.6658,
+      "delta": 0.0018
+    },
+    {
+      "bucket": "0.15~0.30",
+      "boxes": 179,
+      "old_recall": 0.4693,
+      "new_recall": 0.4581,
+      "delta": -0.0112
+    },
+    {
+      "bucket": ">=0.30",
+      "boxes": 170,
+      "old_recall": 0.5353,
+      "new_recall": 0.6176,
+      "delta": 0.0823
+    }
+  ]
+}

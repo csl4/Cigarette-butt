@@ -1,0 +1,54 @@
+{
+  "base": "models\\best.pt",
+  "cand": "models\\best_real_color.pt",
+  "baseline_ref": {
+    "orig@512": 0.9254,
+    "color_mild@512": 0.7303,
+    "color_strong@512": 0.6166,
+    "ext_val@640": 0.4839,
+    "ext_test@640": 0.4597,
+    "real_test@512_det": 34
+  },
+  "soups": {
+    "a0.2": {
+      "orig@512": 0.881789,
+      "color_mild@512": 0.776642,
+      "color_strong@512": 0.757649,
+      "ext_val@640": 0.479582,
+      "ext_test@640": 0.450392,
+      "real_test@512_det": 31,
+      "joint": 0.654399,
+      "file": "models\\soups_rc\\soup_a0.2.pt"
+    },
+    "a0.35": {
+      "orig@512": 0.868899,
+      "color_mild@512": 0.774486,
+      "color_strong@512": 0.768803,
+      "ext_val@640": 0.474128,
+      "ext_test@640": 0.448335,
+      "real_test@512_det": 31,
+      "joint": 0.64791,
+      "file": "models\\soups_rc\\soup_a0.35.pt"
+    },
+    "a0.5": {
+      "orig@512": 0.850775,
+      "color_mild@512": 0.771555,
+      "color_strong@512": 0.771997,
+      "ext_val@640": 0.470104,
+      "ext_test@640": 0.432649,
+      "real_test@512_det": 29,
+      "joint": 0.640634,
+      "file": "models\\soups_rc\\soup_a0.5.pt"
+    },
+    "a0.65": {
+      "orig@512": 0.847508,
+      "color_mild@512": 0.771317,
+      "color_strong@512": 0.775146,
+      "ext_val@640": 0.465226,
+      "ext_test@640": 0.432529,
+      "real_test@512_det": 27,
+      "joint": 0.637319,
+      "file": "models\\soups_rc\\soup_a0.65.pt"
+    }
+  }
+}

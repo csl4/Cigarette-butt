@@ -1,0 +1,93 @@
+{
+  "selected_at": "2026-12-26 09:40:52",
+  "run_dir": "runs\\finetune\\cig_butt_yolo26n_ft_realcolor\\weights",
+  "imgsz": 640,
+  "formula": "joint = 0.5*ext_val_mAP50_95 + 0.25*orig_val_mAP50_95 + 0.25*color_mild_mAP50_95",
+  "baseline": {
+    "epoch_file": "best.pt",
+    "weight_path": "E:\\582104430\\烟头智能检测系统\\models\\best.pt",
+    "epoch": 0,
+    "ext_map50": 0.74566,
+    "ext_map50_95": 0.480691,
+    "orig_map50": 0.999854,
+    "orig_map50_95": 0.908645,
+    "color_map50": 0.947499,
+    "color_map50_95": 0.73548,
+    "joint_score": 0.651377
+  },
+  "best": {
+    "epoch_file": "best_real_color_raw.pt",
+    "weight_path": "models\\best_real_color_raw.pt",
+    "epoch": 0,
+    "ext_map50": 0.781865,
+    "ext_map50_95": 0.458882,
+    "orig_map50": 0.998159,
+    "orig_map50_95": 0.854311,
+    "color_map50": 0.98322,
+    "color_map50_95": 0.802272,
+    "joint_score": 0.643587
+  },
+  "epochs": [
+    {
+      "epoch_file": "epoch0.pt",
+      "weight_path": "runs\\finetune\\cig_butt_yolo26n_ft_realcolor\\weights\\epoch0.pt",
+      "epoch": 1,
+      "ext_map50": 0.712295,
+      "ext_map50_95": 0.408722,
+      "orig_map50": 0.992738,
+      "orig_map50_95": 0.775846,
+      "color_map50": 0.977929,
+      "color_map50_95": 0.707764,
+      "joint_score": 0.575264
+    },
+    {
+      "epoch_file": "epoch2.pt",
+      "weight_path": "runs\\finetune\\cig_butt_yolo26n_ft_realcolor\\weights\\epoch2.pt",
+      "epoch": 3,
+      "ext_map50": 0.746699,
+      "ext_map50_95": 0.433473,
+      "orig_map50": 0.99457,
+      "orig_map50_95": 0.7827,
+      "color_map50": 0.979488,
+      "color_map50_95": 0.715676,
+      "joint_score": 0.59133
+    },
+    {
+      "epoch_file": "epoch4.pt",
+      "weight_path": "runs\\finetune\\cig_butt_yolo26n_ft_realcolor\\weights\\epoch4.pt",
+      "epoch": 5,
+      "ext_map50": 0.753281,
+      "ext_map50_95": 0.441098,
+      "orig_map50": 0.997648,
+      "orig_map50_95": 0.831607,
+      "color_map50": 0.986773,
+      "color_map50_95": 0.780827,
+      "joint_score": 0.623657
+    },
+    {
+      "epoch_file": "epoch6.pt",
+      "weight_path": "runs\\finetune\\cig_butt_yolo26n_ft_realcolor\\weights\\epoch6.pt",
+      "epoch": 7,
+      "ext_map50": 0.783275,
+      "ext_map50_95": 0.457852,
+      "orig_map50": 0.998418,
+      "orig_map50_95": 0.848834,
+      "color_map50": 0.985271,
+      "color_map50_95": 0.802415,
+      "joint_score": 0.641738
+    },
+    {
+      "epoch_file": "best_real_color_raw.pt",
+      "weight_path": "models\\best_real_color_raw.pt",
+      "epoch": 0,
+      "ext_map50": 0.781865,
+      "ext_map50_95": 0.458882,
+      "orig_map50": 0.998159,
+      "orig_map50_95": 0.854311,
+      "color_map50": 0.98322,
+      "color_map50_95": 0.802272,
+      "joint_score": 0.643587
+    }
+  ],
+  "recommend_replace": false
+}
