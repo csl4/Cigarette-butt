@@ -3,7 +3,7 @@
 
 用法：
     python evaluate.py
-    python evaluate.py --weights models/best_finetune.pt --name cig_butt_yolo26n_ft \
+    python evaluate.py --weights models/best_v1.pt --name cig_butt_yolo26n_ft \
         --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0   # 评估微调后的部署权重
 输出：
     runs/val/<name>/            官方验证输出（曲线、混淆矩阵、预测批次图）

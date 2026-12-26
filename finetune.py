@@ -16,7 +16,7 @@
     python finetune.py --name cig_butt_yolo26n_ft_v2 --export models/best_finetune_v2_raw.pt
 输出：
     runs/finetune/cig_butt_yolo26n_ft/       训练曲线、验证结果、weights/{best,last,epochN}.pt
-    models/best_finetune.pt                  复制出的最佳权重（不覆盖 models/best.pt）
+    models/best_v1.pt                        复制出的最佳权重（不覆盖 models/best.pt）
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def main() -> int:
                         help="每 N 轮另存一份 epochN.pt（用于联合挑选权重），<=0 关闭")
     parser.add_argument("--cache", action="store_true", help="缓存图片到内存（内存紧张时不要开）")
     parser.add_argument("--name", type=str, default="cig_butt_yolo26n_ft")
-    parser.add_argument("--export", type=str, default=str(PROJECT_ROOT / "models" / "best_finetune.pt"))
+    parser.add_argument("--export", type=str, default=str(PROJECT_ROOT / "models" / "best_v1.pt"))
     args = parser.parse_args()
 
     if YOLO26_REPO.exists():

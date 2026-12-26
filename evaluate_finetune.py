@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""对比评估：原始 best.pt vs 微调 best_finetune.pt。
+"""对比评估：原始 best.pt vs 微调 best_v1.pt。
 
 评测集合：
 1. 原始验证集 dataset/images/val（200 张，课程数据）@512 / @640
@@ -7,7 +7,7 @@
 
 用法：
     python evaluate_finetune.py
-    python evaluate_finetune.py --weights models/best_finetune.pt --baseline models/best.pt
+    python evaluate_finetune.py --weights models/best_v1.pt --baseline models/best.pt
 输出：
     models/finetune_eval.json     全部指标
     runs/eval_finetune/...        各次 val 输出
@@ -97,7 +97,7 @@ def _eval_all(model: YOLO, prefix: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--weights", default=str(PROJECT_ROOT / "models" / "best_finetune.pt"))
+    parser.add_argument("--weights", default=str(PROJECT_ROOT / "models" / "best_v1.pt"))
     parser.add_argument("--baseline", default=str(MODEL_PATH))
     parser.add_argument("--out", default=str(PROJECT_ROOT / "models" / "finetune_eval.json"))
     parser.add_argument("--no-baseline", action="store_true")

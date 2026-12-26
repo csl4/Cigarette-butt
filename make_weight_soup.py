@@ -4,7 +4,7 @@
 用法：
     python make_weight_soup.py --alphas 0.25,0.5,0.75
 输出：
-    models/soups/soup_a0.25.pt ...
+    models/soups/soup_a0.15.pt ...
     models/soup_eval.json
 """
 from __future__ import annotations

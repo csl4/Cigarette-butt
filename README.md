@@ -16,7 +16,7 @@
 | 验证集指标（原始 val 200 张，当前部署权重） | Precision **99.41%** · Recall **100.00%** · mAP@50 **99.93%** · mAP@75 **99.93%** · mAP@50-95 **90.68%**（v1 为 99.34% / 100.00% / 99.99% / 99.99% / 92.54%，基线为 99.89% / 100.00% / 100.00% / 100.00% / 94.14%） |
 | 异色烟头指标（强色偏 val_color 200 张，当前部署权重 vs v1） | @512：mAP@50 **0.8097 → 0.9268**、mAP@50-95 **0.6166 → 0.7311**、Recall **0.7486 → 0.8800**；@640：mAP@50 **0.8479 → 0.9475**、mAP@50-95 **0.6260 → 0.7355** |
 | 外部真实数据指标（当前部署权重 / v1 / 基线，@640） | 外部 val 460 张：mAP@50 **0.7457** / 0.7508 / 0.3242、mAP@50-95 **0.4807** / 0.4839 / 0.1907；外部 test 194 张：mAP@50 **0.7009** / 0.7043 / 0.3047、mAP@50-95 **0.4520** / 0.4597 / 0.1645（融合后相对 v1 基本持平） |
-| 模型权重 | `models/best.pt`（5.23 MB，当前部署 = 75% v1 + 25% 温和异色增强的融合权重 `models/soups/soup_a0.25.pt`）；存档：`models/best_v1.pt`（异色增强前的部署权重）、`models/best_finetune_aug_mild.pt`、`models/best_baseline.pt` |
+| 模型权重 | `models/best.pt`（5.23 MB，当前部署 = 75% v1 + 25% 温和异色增强的融合权重，α=0.25）；存档：`models/best_v1.pt`（异色增强前的部署权重）、`models/best_finetune_aug_mild.pt`、`models/best_baseline.pt` |
 | 真实场景测试 | `real_test` 10 张中 10 张检出烟头：当前部署权重 @512 共 **33 个**、@640 共 **37 个**（v1 为 34 / 36，基线 28 个），无标注仅定性 |
 | 摄像头实时监控 | 两条路线：①「我的摄像头」——**每台电脑 / 手机用各自的摄像头**（浏览器 `getUserMedia` 采集 → 同机 API 逐帧检测 → 连续多帧报警并上报服务器抓拍与通知）；②服务端视频源——本机摄像头 / RTSP / 本地视频；推理尺寸 `imgsz` 可选（默认 640）；本地视频按原帧率节流回放；连续 3 帧报警 + 冷却去抖抓拍；MJPEG 实时流；演示视频 `assets/camera_demo.mp4`（6 场景 960×540@12fps 推近） |
 | 报警通知（邮件/短信） | 报警后自动推送：邮件走 SMTP（HTML 正文 + 抓拍附件）、短信支持阿里云 / Twilio / 通用 Webhook（可接任意网关/企业微信/钉钉）；异步队列不阻塞监控；通知冷却、最少检出数可配；WebUI 面板展示渠道状态并可一键发测试通知；`dry_run` 演练模式写预览文件 |
@@ -54,7 +54,7 @@
 ├── evaluate.py                    # 验证集评估、指标落盘、复制曲线图
 ├── predict_demo.py                # real_test 定性推理、总览图与 JSON
 ├── prepare_finetune_data.py       # 外部真实数据集清洗：dHash 同源去重、COCO/多边形→AABB、大图切块，生成 dataset_external/
-├── finetune.py                    # 在 models/best.pt 上做外部数据微调，导出 models/best_finetune.pt
+├── finetune.py                    # 在 models/best.pt 上做外部数据微调，导出 models/best_v1.pt
 ├── evaluate_finetune.py           # 微调前后对比评估（原始 val@512/640 + 外部 val/test），写 models/finetune_eval.json
 ├── prepare_aug_dataset.py         # 异色烟头离线颜色/画质增强（--mild 温和配方、--include-external 混入外部真实数据）
 ├── evaluate_aug.py                # 增强权重 vs 部署权重并排评估（原始/异色/外部 val/test/real_test）
@@ -76,7 +76,7 @@
 │   ├── best_v1.pt                 # 异色增强前的部署权重（外部真实数据微调版，存档可回退）
 │   ├── best_finetune_aug_mild.pt  # 12 轮温和异色增强最佳权重
 │   ├── best_baseline.pt           # 原始训练基线权重（存档）
-│   ├── soups/soup_a0.25.pt        # 融合权重（与 best.pt 相同）
+│   ├── soups/                     # 其余融合比例候选 a0.15/a0.2/a0.3/a0.5/a0.75（a0.25 即当前 best.pt）
 │   ├── finetune_eval.json         # v1 微调前后对比指标
 │   ├── aug_eval.json / aug_eval_mild.json / soup_a025_eval.json   # 异色增强与融合评估指标
 │   └── model_info.json            # 当前部署权重的验证指标 + 训练配置快照
@@ -191,24 +191,22 @@ python -m unittest tests.test_notify -v
 
 # 7) 可选：外部真实数据微调（需先下载公开数据集，见 6.4 节）
 python prepare_finetune_data.py          # dHash 去重 + 转 YOLO，生成 dataset_external/ 与 dataset/finetune.yaml
-python finetune.py --epochs 18 --batch 8 --imgsz 640 --workers 0   # 从基线 best.pt 微调，产出 models/best_finetune.pt
+python finetune.py --epochs 18 --batch 8 --imgsz 640 --workers 0   # 从基线 best.pt 微调，产出 models/best_v1.pt
 python evaluate_finetune.py              # 原始 val 与外部 val/test 对比评估，写 models/finetune_eval.json
 
 # 启用 v1 微调权重（异色增强前的部署版本）：备份基线 -> 覆盖 best.pt -> 刷新 model_info 与图表
 copy models\best.pt models\best_baseline.pt
-copy models\best_finetune.pt models\best.pt
+copy models\best_v1.pt models\best.pt
 python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0
 python predict_demo.py
 
 # 7.1) 可选：异色烟头温和增强微调 + 权重融合（本项目当前部署权重来源，见 6.6 节）
 python prepare_aug_dataset.py --mild --include-external --out dataset_aug_mild
-python finetune.py --data dataset_aug_mild/aug_mild.yaml --weights models/best.pt --name cig_butt_yolo26n_ft_aug_mild --epochs 12 --imgsz 640 --batch 8 --workers 0 --lr0 0.0006 --close-mosaic 3 --degrees 12 --translate 0.1 --scale 0.5 --shear 2 --perspective 0.0003 --flipud 0.05 --mosaic 0.8 --mixup 0.05 --erasing 0.2 --hsv-h 0.01 --hsv-s 0.5 --hsv-v 0.35 --save-period 2 --export models/best_finetune_aug_mild_raw.pt
-python select_aug_weight.py --extra models/best_finetune_aug_mild_raw.pt
+python finetune.py --data dataset_aug_mild/aug_mild.yaml --weights models/best.pt --name cig_butt_yolo26n_ft_aug_mild --epochs 12 --imgsz 640 --batch 8 --workers 0 --lr0 0.0006 --close-mosaic 3 --degrees 12 --translate 0.1 --scale 0.5 --shear 2 --perspective 0.0003 --flipud 0.05 --mosaic 0.8 --mixup 0.05 --erasing 0.2 --hsv-h 0.01 --hsv-s 0.5 --hsv-v 0.35 --save-period 2 --export models/best_finetune_aug_mild.pt
+python select_aug_weight.py --extra models/best_finetune_aug_mild.pt
 python make_weight_soup.py --alphas 0.15,0.2,0.25,0.3,0.5,0.75
-python evaluate_aug.py --weights models/soups/soup_a0.25.pt --color-yaml dataset_aug/val_color.yaml --color-name color_val --out models/soup_a025_eval.json
-# 启用当前融合权重：备份 v1 -> 覆盖 best.pt -> 刷新 model_info 与图表
-copy models\best.pt models\best_v1.pt
-copy models\soups\soup_a0.25.pt models\best.pt
+python evaluate_aug.py --weights models/best.pt --color-yaml dataset_aug/val_color.yaml --color-name color_val --out models/soup_a025_eval.json
+# 当前 best.pt 已是融合权重，只需刷新 model_info 与图表
 python evaluate.py --weights models/best.pt --imgsz 512 --name cig_butt_yolo26n_soup_a025 --train-dir runs/finetune/cig_butt_yolo26n_ft_aug_mild --workers 0
 
 # 8) 可选：重制摄像头演示视频
@@ -383,7 +381,7 @@ E:\582104430\计算机视觉\04-代码\02_目标检测\02_Demo-X-AnyLabeling\X-A
 | 评估集合 | 模型 | Precision | Recall | mAP@50 | mAP@50-95 |
 |---|---|---:|---:|---:|---:|
 | 原始 val 200 张 @512 | 基线 `best_baseline.pt` | 0.9989 | 1.0000 | 1.0000 | 0.9414 |
-| 原始 val 200 张 @512 | 微调 `best_finetune.pt` | 0.9934 | 1.0000 | 0.9999 | 0.9254 |
+| 原始 val 200 张 @512 | 微调 `best_v1.pt` | 0.9934 | 1.0000 | 0.9999 | 0.9254 |
 | 原始 val 200 张 @640 | 基线 | 0.9994 | 1.0000 | 1.0000 | 0.9391 |
 | 原始 val 200 张 @640 | 微调 | 0.9992 | 0.9950 | 0.9999 | 0.9295 |
 | 外部 val 460 张 @640 | 基线 | 0.6235 | 0.3370 | **0.3242** | **0.1907** |
@@ -415,7 +413,7 @@ E:\582104430\计算机视觉\04-代码\02_目标检测\02_Demo-X-AnyLabeling\X-A
 
 1. **强增强 50 轮**（`prepare_aug_dataset.py` 默认配方：全局色相 ±0.2、饱和 0.35~1.9、框内强改色 ±45~150°、锐化/模糊/灰度/反相/噪声/JPEG；训练叠加在线 HSV `h0.03/s0.8/v0.5`、`degrees 20`、`mosaic 1.0`、`mixup 0.2`）：异色验证集 `val_color@512` mAP50-95 **0.6166 → 0.9008**，但外部真实 val@640 **0.4839 → 0.2222**、test@640 **0.4597 → 0.2228**，严重损害真实场景泛化，**弃用**（权重 `models/best_finetune_aug_raw.pt` 仅留实验）。
 2. **温和增强 12 轮**（`prepare_aug_dataset.py --mild --include-external`：离线色相 ±0.06、饱和 0.78~1.32、框内改色 ±22~65° 概率 45%，去掉灰度/反相；训练集 = 原始 2000 + 温和增强 2000 + 外部真实 1978 = 5978 张；在线 HSV 降至 `h0.01/s0.5/v0.35`，lr0=0.0006，每 2 轮存权重，用 `select_aug_weight.py` 按「0.5×外部真实 val + 0.25×原始 val + 0.25×温和异色 val」联合挑选）：异色提升明显但外部 val 仍降约 0.05 点。
-3. **权重融合（model soup）**：用 `make_weight_soup.py` 在 v1（`best_v1.pt`）与温和增强权重间线性插值，搜索比例 α∈{0.15, 0.2, 0.25, 0.3, 0.5, 0.75}。**α=0.25（75% v1 + 25% 温和增强）** 兼顾异色与真实场景，设为当前部署权重 `models/best.pt`（与 `models/soups/soup_a0.25.pt` 相同）。
+3. **权重融合（model soup）**：用 `make_weight_soup.py` 在 v1（`best_v1.pt`）与温和增强权重间线性插值，搜索比例 α∈{0.15, 0.2, 0.25, 0.3, 0.5, 0.75}。**α=0.25（75% v1 + 25% 温和增强）** 兼顾异色与真实场景，设为当前部署权重 `models/best.pt`。
 
 `evaluate_aug.py` 完整并排结果（完整数值见 `models/soup_a025_eval.json` / `models/aug_eval_mild.json` / `models/aug_eval.json`）：
 
@@ -672,7 +670,7 @@ OK
 ### 9.4 外部数据微调验证记录
 
 - **数据构建**：`python prepare_finetune_data.py` → TACO 227 / eyadamin 1440 / lorinc 311（train 共 1978 图 2936 框）、val 460 图 546 框、test 194 图 111 框；dHash 剔除与原始数据重复 2 张、外部互重 299 张；原始 `dataset/` 未改动；
-- **训练**：`python finetune.py --epochs 18 --batch 8 --imgsz 640 --workers 0`（`workers=0` 规避本机内存紧张时 DataLoader 子进程被杀）→ 18 轮完成，最佳第 18 轮（原始 val mAP@50 0.9999 / mAP@50-95 0.9302），权重 `models/best_finetune.pt`；
+- **训练**：`python finetune.py --epochs 18 --batch 8 --imgsz 640 --workers 0`（`workers=0` 规避本机内存紧张时 DataLoader 子进程被杀）→ 18 轮完成，最佳第 18 轮（原始 val mAP@50 0.9999 / mAP@50-95 0.9302），权重 `models/best_v1.pt`；
 - **对比评估**：`python evaluate_finetune.py` → 见 6.4 表格（外部 val mAP@50 0.3242 → 0.7508，外部 test 0.3047 → 0.7043，原始 val 94.14% → 92.54%）；结果写入 `models/finetune_eval.json`；
 - **部署切换**：`models/best.pt` 已替换为微调权重（基线备份 `models/best_baseline.pt`），`evaluate.py` 按微调训练目录重跑（原始 val@512：P 99.34% / R 100% / mAP@50 99.99% / mAP@50-95 92.54%）刷新 `models/model_info.json` 与 `docs/images/`；`predict_demo.py` real_test 检出 28 → **34 个**（基线总览存档 `docs/images/baseline/`）；
 - **回归**：`python -m unittest tests.test_api tests.test_camera` → **19 个用例全部通过**；`python tests/webui_smoke.py`、`python tests/webui_camera_smoke.py` 通过并更新截图；`/api/model` 返回 P 0.9934 / R 1.0 / mAP@50 0.9999 / mAP@50-95 0.9254、`weights_file=best.pt`、`train_config.epochs=18`、`dataset.train_images=3978`。
@@ -700,7 +698,7 @@ prepare_dataset.py：COCO 标注检查 → YOLO 标签 → 训练/验证/测试�
 train.py：YOLO26n 迁移学习 → best.pt（早停、余弦学习率、AMP）
    ↓
 prepare_finetune_data.py：外部公开真实数据 dHash 去重 → dataset_external/
-finetune.py：在 best.pt 上微调 → best_finetune.pt → 对比评估 → 切换部署
+finetune.py：在 best.pt 上微调 → best_v1.pt → 对比评估 → 切换部署
    ↓
 evaluate.py / predict_demo.py：验证集指标 + real_test 定性总览
    ↓
@@ -723,7 +721,7 @@ count>0 红色预警 / count=0 绿色放行 → 工单处置 / 归档 → 误检
 | `evaluate.py` | 验证与指标生成 | `model.val()` 输出 P/R/mAP，写 `model_info.json`，复制曲线/混淆矩阵；支持 `--weights/--name/--train-dir/--imgsz/--workers` 评估微调权重 |
 | `predict_demo.py` | 真实场景定性推理 | 用部署引擎跑 `real_test`，生成 5×2 总览图和结果 JSON |
 | `prepare_finetune_data.py` | 外部真实数据清洗与入库 | TACO / Kaggle eyadamin / Kaggle lorinc 三源解析；dHash 汉明距离去重防泄漏；COCO bbox、多边形→AABB、大图 3×2 切块与难负例；产出 `dataset_external/`、`dataset/finetune.yaml` |
-| `finetune.py` | 外部数据微调入口 | 以 `models/best.pt` 为起点，原始 train + 外部 train 联合训练、原始 val 验证，余弦学习率、小学习率微调，导出 `models/best_finetune.pt` |
+| `finetune.py` | 外部数据微调入口 | 以 `models/best.pt` 为起点，原始 train + 外部 train 联合训练、原始 val 验证，余弦学习率、小学习率微调，导出 `models/best_v1.pt` |
 | `evaluate_finetune.py` | 微调对比评估 | 同一套 `model.val()` 口径对比基线与微调权重：原始 val@512/640、外部 val@640、外部 test@640 及分来源子集，写 `models/finetune_eval.json` |
 | `make_demo_video.py` | 重制摄像头演示视频 | 取 `real_test` 6 张真实照片，模糊背景 + 居中清晰方图 + 1.0→1.08 推近，12fps 合成 13 秒 960×540 循环视频 |
 | `detector.py` | 推理核心（两端共用） | 单例加载、线程锁串行推理、EXIF/RGB 处理、统一输出结构、中文标签画框、base64 |
@@ -783,10 +781,10 @@ WebUI 滑块或 API 的 `conf`/`iou`；默认 0.25/0.45。追求少误报调高 
 正常。WebUI 为兼容 `webui` 单独启动模式，采用 0.25 秒轮询预览；后台处理速度取决于视频源：本机摄像头/RTSP 来一帧处理一帧（`imgsz=640` 时每帧约 20–40 ms + 画框编码，约 15–20 FPS），本地视频文件则按自身帧率回放（演示视频 12fps 即约 12 FPS），报警判定和抓拍不受影响。需要 15fps 流畅画面或对接第三方大屏时，使用 `all`/`api` 模式并访问 `http://127.0.0.1:5000/api/camera/stream`（MJPEG 流），可直接放进 `<img>` 或 VLC/浏览器。
 
 **Q8：几套模型权重怎么切换？现在用的是哪个？**  
-当前 `models/best.pt` 是 **v1 + 温和异色增强的融合权重**（与 `models/soups/soup_a0.25.pt` 相同）；各存档权重结构一致、单类别 `cig_butt`，可直接互换并重启服务生效（`detector.py` 启动时按 `models/best.pt` 加载）：
+当前 `models/best.pt` 是 **v1 + 温和异色增强的融合权重**；各存档权重结构一致、单类别 `cig_butt`，可直接互换并重启服务生效（`detector.py` 启动时按 `models/best.pt` 加载）：
 - 回到 v1（异色增强前）：`copy models\best_v1.pt models\best.pt`，重跑 `python evaluate.py --weights models/best.pt --name cig_butt_yolo26n_ft --train-dir runs/finetune/cig_butt_yolo26n_ft --workers 0`；
 - 回到最初基线：`copy models\best_baseline.pt models\best.pt`，重跑 `python evaluate.py`（默认 `--name cig_butt_yolo26n --train-dir runs/train/cig_butt_yolo26n`）；
-- 换回当前融合权重：`copy models\soups\soup_a0.25.pt models\best.pt`，重跑 `python evaluate.py --weights models/best.pt --imgsz 512 --name cig_butt_yolo26n_soup_a025 --train-dir runs/finetune/cig_butt_yolo26n_ft_aug_mild --workers 0`。
+- 当前部署的融合权重即 `models/best.pt`（75% v1 + 25% 温和增强），无需切换；刷新指标命令为 `python evaluate.py --weights models/best.pt --imgsz 512 --name cig_butt_yolo26n_soup_a025 --train-dir runs/finetune/cig_butt_yolo26n_ft_aug_mild --workers 0`。
 
 **Q9：外部数据微调为什么原始验证集指标会略降？**  
 外部数据（真实街景、密集烟头、大图切块）分布与课程原始数据差异很大，微调是在“原始数据近乎满分”与“真实复杂场景泛化”之间做权衡。评估时同时看原始 val 与外部 val/test 两组指标：原始 val 轻微波动（仍在 0.99+ / 0.88+ 量级）换取外部场景 mAP50 大幅提升，属于预期行为；是否切换权重以两组指标的综合权衡为准。
@@ -806,7 +804,7 @@ WebUI 滑块或 API 的 `conf`/`iou`；默认 0.25/0.45。追求少误报调高 
 ## 十二、交付物清单
 
 - 可运行项目：`烟头智能检测系统/`（含转换后数据集、模型、训练/评估产物、API、WebUI、摄像头监控、测试）
-- 部署权重与指标：`models/best.pt`（= 75% v1 + 25% 温和异色增强融合权重）、`models/model_info.json`；权重存档：`models/best_v1.pt`、`models/best_finetune_aug_mild.pt`、`models/best_baseline.pt`、`models/soups/soup_a0.25.pt`；对比指标：`models/finetune_eval.json`、`models/aug_eval.json`、`models/aug_eval_mild.json`、`models/soup_a025_eval.json`
+- 部署权重与指标：`models/best.pt`（= 75% v1 + 25% 温和异色增强融合权重）、`models/model_info.json`；权重存档：`models/best_v1.pt`、`models/best_finetune_aug_mild.pt`、`models/best_baseline.pt`、`models/soups/` 其余比例候选；对比指标：`models/finetune_eval.json`、`models/aug_eval.json`、`models/aug_eval_mild.json`、`models/soup_a025_eval.json`
 - 外部真实数据（微调用）：`dataset_external/`（含 `SOURCES.md` 来源与许可、`manifest.csv` 逐图来源、可删不影响原始流程）
 - 摄像头演示视频：`assets/camera_demo.mp4`（`make_demo_video.py` 可重制）；实时监控代码 `camera.py`；报警抓拍与事件示例 `outputs/camera_events/`
 - 报警通知：`notify.py`、`notify_config.json`、`notify_config.example.json`、`tests/test_notify.py`；通知记录与演练预览运行后生成 `outputs/notifications/`（`history.jsonl`、`preview/`）
